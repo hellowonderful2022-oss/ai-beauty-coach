@@ -3,6 +3,7 @@ import {
   MASSAGE_ROUTINE_IDS,
   SCAN_MODES,
   SKIN_AREAS,
+  SKIN_METRICS,
   VOLUME_LOSS_AREAS,
   type FaceAnalysisInput,
   type FacialAnalysisResult,
@@ -13,6 +14,13 @@ const skinAreas = z.array(z.enum(SKIN_AREAS));
 const volumeAreas = z.array(z.enum(VOLUME_LOSS_AREAS));
 const text = z.string().min(1);
 
+const pores = z.object({
+  averageMm: z.number().min(0),
+  orientation: z.enum(["세로형", "가로형", "원형"]).nullable(),
+  elongation: z.number().min(1),
+  perCm2: z.number().min(0),
+});
+
 const resultShape = z.object({
   skinStatus: z.object({
     dryAreas: skinAreas,
@@ -21,6 +29,15 @@ const resultShape = z.object({
     exfoliationAreas: skinAreas,
     comment: text,
   }),
+  skinScores: z
+    .array(z.object({ metric: z.enum(SKIN_METRICS), score, areas: skinAreas, finding: text }))
+    .refine(
+      (scores) =>
+        scores.length === SKIN_METRICS.length &&
+        SKIN_METRICS.every((metric) => scores.some((item) => item.metric === metric)),
+      "모든 피부 항목이 하나씩 있어야 합니다",
+    ),
+  poreMeasurement: pores.nullable(),
   contourDiagnosis: z.object({
     volumeLossAreas: volumeAreas,
     asymmetryScore: score,
@@ -48,7 +65,7 @@ const resultShape = z.object({
 
 export const analysisResultSchema = resultShape satisfies z.ZodType<FacialAnalysisResult>;
 
-/** 스캐너는 긴 변 768px JPEG를 보내므로 넉넉한 상한이다. */
+/** 스캐너는 긴 변 1280px JPEG를 보내므로 넉넉한 상한이다. */
 const MAX_IMAGE_CHARS = 3_000_000;
 
 export const analysisInputSchema = z.object({
@@ -58,6 +75,7 @@ export const analysisInputSchema = z.object({
     asymmetryScore: score,
     yawDeg: z.number(),
     rollDeg: z.number(),
+    pores: pores.nullable(),
   }),
 }) satisfies z.ZodType<FaceAnalysisInput>;
 

@@ -11,7 +11,7 @@ const FULL_SCALE_DEVIATION = 0.08;
  * 대칭면을 얼굴에서 직접 구하므로 고개를 살짝 돌리거나 기울여도 값이 크게 흔들리지 않는다.
  * 의료용 계측이 아니라 매일의 변화를 비교하기 위한 참고 지표다.
  */
-export function measureFace(landmarks: Point3[]): FaceMeasurements {
+export function measureFace(landmarks: Point3[]): Omit<FaceMeasurements, "pores"> {
   const pairs: [Point3, Point3][] = [];
   for (let i = 0; i < MESH_VERTEX_COUNT; i++) {
     const j = MIRROR_INDEX[i];
@@ -47,4 +47,19 @@ export function measureFace(landmarks: Point3[]): FaceMeasurements {
     yawDeg: Math.round(deg(Math.atan2(nz, nx))),
     rollDeg: Math.round(deg(Math.atan2(ny, nx))),
   };
+}
+
+/** 사람의 홍채 가로 지름은 평균 11.7mm로 거의 일정해서 실제 크기의 기준이 된다. */
+const IRIS_MM = 11.7;
+/** 홍채 좌표가 없을 때(468점 메쉬) 쓰는 평균 얼굴 폭 */
+const AVERAGE_FACE_WIDTH_MM = 140;
+
+const distance = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** 1mm가 몇 픽셀인지 추정한다. */
+export function pixelsPerMm(landmarks: Point3[]): number {
+  if (landmarks.length >= 478) {
+    return (distance(landmarks[469], landmarks[471]) + distance(landmarks[474], landmarks[476])) / 2 / IRIS_MM;
+  }
+  return distance(landmarks[234], landmarks[454]) / AVERAGE_FACE_WIDTH_MM;
 }

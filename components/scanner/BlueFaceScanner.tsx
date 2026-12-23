@@ -2,12 +2,14 @@
 
 import { useRef } from "react";
 import { SCAN_STAGES, type FaceScan, type ScanNotice } from "@/lib/use-face-scan";
-import type { ScanMode } from "@/types/beauty";
+import type { ScanMode, SkinMetric } from "@/types/beauty";
 import { ScannerCanvas } from "./ScannerCanvas";
 
 interface Props {
   scan: FaceScan;
   covered: number;
+  /** 얼굴 위에 하나만 표시할 피부 항목 */
+  focus: SkinMetric | null;
 }
 
 const NOTICES: Record<ScanNotice, string> = {
@@ -37,7 +39,7 @@ function guideText({ mode, preparing, faceFound, measurements }: FaceScan) {
   return "준비됐어요. 스캔을 시작해 주세요";
 }
 
-export function BlueFaceScanner({ scan, covered }: Props) {
+export function BlueFaceScanner({ scan, covered, focus }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const { mode, phase, preparing, faceFound, measurements, stage, notice } = scan;
 
@@ -49,7 +51,7 @@ export function BlueFaceScanner({ scan, covered }: Props) {
 
   return (
     <section className="absolute inset-0 overflow-hidden bg-ink" aria-label="3D 블루 페이스 스캐너">
-      <ScannerCanvas scan={scan} covered={covered} />
+      <ScannerCanvas scan={scan} covered={covered} focus={focus} />
 
       <input
         ref={fileInput}

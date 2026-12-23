@@ -23,6 +23,7 @@ npm run check      # 타입 + 린트 + 테스트
 - 개발 규칙과 구조: [`CLAUDE.md`](./CLAUDE.md)
 - 데이터 규격: [`types/beauty.ts`](./types/beauty.ts)
 - AI 교체 지점: [`lib/ai-provider.ts`](./lib/ai-provider.ts) — Claude API를 사용합니다.
-- 마사지 영상: [`lib/massage-routines.ts`](./lib/massage-routines.ts)의 `youtubeId`에 영상 ID를 넣으면 앱 안에서 재생됩니다.
+- 마사지 영상: [`lib/massage-routines.ts`](./lib/massage-routines.ts)의 `videos`에 유튜브 영상을 추가합니다.
+- 제품·시술·가격·제휴 링크: [`lib/care-catalog.ts`](./lib/care-catalog.ts)
 
 얼굴 인식 모델과 표준 얼굴 메쉬는 Google MediaPipe(Apache-2.0)를 사용합니다.

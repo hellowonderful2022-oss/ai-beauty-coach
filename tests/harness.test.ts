@@ -5,13 +5,16 @@ import { analysisResultSchema } from "@/lib/analysis-schema";
 import { measureFace } from "@/lib/face-geometry";
 import { CANONICAL_VERTICES } from "@/lib/face-mesh";
 import { skinRegions, volumeRegions } from "@/lib/face-regions";
+import { applyMassage, compareFaces, frontalize, MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
+import { METRIC_CARE, PROCEDURES } from "@/lib/care-catalog";
+import { findPores, summarizePores } from "@/lib/pore-analysis";
 import { sampleFrame } from "@/lib/sample-face";
-import { SKIN_AREAS, VOLUME_LOSS_AREAS, type FaceAnalysisInput, type Point3 } from "@/types/beauty";
+import { SKIN_AREAS, SKIN_METRICS, VOLUME_LOSS_AREAS, type FaceAnalysisInput, type Point3 } from "@/types/beauty";
 
 const input: FaceAnalysisInput = {
   mode: "sample",
   image: null,
-  measurements: { asymmetryScore: 23, yawDeg: 0, rollDeg: 0 },
+  measurements: { asymmetryScore: 23, yawDeg: 0, rollDeg: 0, pores: null },
 };
 const post = (body: unknown) =>
   POST(new Request("http://localhost/api/analyze", { method: "POST", body: JSON.stringify(body) }));
@@ -26,9 +29,10 @@ afterEach(() => {
 describe("Claude 분석", () => {
   const photo: FaceAnalysisInput = { ...input, mode: "photo", image: "data:image/jpeg;base64,QUJD" };
   const claudeSays = async (stop_reason: string, change: (output: Record<string, unknown>) => void = () => {}) => {
-    const { meta, ...rest } = await provider.analyzeFace(input);
+    const { meta, poreMeasurement, ...rest } = await provider.analyzeFace(input);
     const { asymmetryScore, ...contourDiagnosis } = rest.contourDiagnosis;
     void meta;
+    void poreMeasurement;
     void asymmetryScore;
     const output = { ...rest, contourDiagnosis };
     change(output);
@@ -141,5 +145,74 @@ describe("부위 위치", () => {
       expect(left.center.x).toBeLessThan(right.center.x);
     }
     for (const area of SKIN_AREAS) expect(skinRegions(face, area).length).toBeGreaterThan(0);
+  });
+});
+
+describe("모공 측정", () => {
+  const scale = 12;
+  const size = 180;
+  /** 지름이 정해진 어두운 타원을 격자로 찍은 가짜 피부 */
+  const skin = (widthMm: number, heightMm: number) => {
+    const data = new Float32Array(size * size).fill(170);
+    for (let i = 0; i < data.length; i++) {
+      const dx = ((i % size) % 24) - 12;
+      const dy = (Math.floor(i / size) % 24) - 12;
+      const d = Math.hypot(dx / ((widthMm * scale) / 2), dy / ((heightMm * scale) / 2));
+      if (d <= 1) data[i] = 130;
+    }
+    return summarizePores(findPores({ data, size }, scale), [], 0, 2.25, true);
+  };
+
+  it("세로, 가로, 원형을 구분하고 크기를 맞힌다", () => {
+    expect(skin(0.3, 0.6)?.orientation).toBe("세로형");
+    expect(skin(0.6, 0.3)?.orientation).toBe("가로형");
+    const round = skin(0.5, 0.5)!;
+    expect(round.orientation).toBe("원형");
+    expect(round.averageMm).toBeGreaterThan(0.4);
+    expect(round.averageMm).toBeLessThan(0.6);
+  });
+
+  it("모공이 거의 없으면 숫자를 지어내지 않는다", () => {
+    expect(summarizePores([], [], 0, 1, true)).toBeNull();
+  });
+
+  it("해상도가 부족하면 방향을 추측하지 않고, 피부결과 같은 방향이면 모공 방향으로 보지 않는다", () => {
+    const wide = Array.from({ length: 20 }, () => ({ diameter: 0.3, ratio: 1.7, angle: 0 }));
+    expect(summarizePores(wide, [], 0, 1, false)?.orientation).toBeNull();
+    expect(summarizePores(wide, [], 0, 1, true)?.orientation).toBe("가로형");
+    expect(summarizePores(wide, wide, 0, 1, true)?.orientation).toBe("원형");
+  });
+});
+
+describe("추구미 비교", () => {
+  const face = sampleFrame(0, 0).landmarks!;
+
+  it("같은 얼굴이면 크기와 각도가 달라도 거의 100%다", () => {
+    const [c, s] = [Math.cos(0.2), Math.sin(0.2)];
+    const moved = face.map(({ x, y, z }) => ({ x: (x * c + z * s) * 1.7, y: y * 1.7, z: (-x * s + z * c) * 1.7 }));
+    expect(compareFaces(face, face).similarity).toBe(100);
+    expect(compareFaces(face, moved).similarity).toBeGreaterThanOrEqual(98);
+  });
+
+  it("마사지 예상은 연구 범위를 넘지 않고 눈·코·입을 바꾸지 않는다", () => {
+    const before = frontalize(face);
+    const after = applyMassage(before);
+    const width = (f: Point3[], a: number, b: number) => f[b].x - f[a].x;
+    const change = width(before, 172, 397) - width(after, 172, 397);
+    expect(change).toBeGreaterThan(0.5);
+    expect(change).toBeLessThanOrEqual(MASSAGE_MAX_WIDTH_MM);
+    for (const i of [1, 4, 33, 133, 13, 152]) expect(after[i].x).toBeCloseTo(before[i].x, 1);
+  });
+});
+
+describe("관리 목록", () => {
+  it("모든 항목에 제품과 시술이 있고, 시술 ID가 실제로 존재한다", () => {
+    for (const metric of SKIN_METRICS) {
+      expect(METRIC_CARE[metric].products.length).toBeGreaterThan(0);
+      for (const id of METRIC_CARE[metric].procedureIds) expect(PROCEDURES[id]).toBeDefined();
+    }
+    for (const { procedureIds } of compareFaces(CANONICAL_VERTICES, CANONICAL_VERTICES).features) {
+      for (const id of procedureIds) expect(PROCEDURES[id]).toBeDefined();
+    }
   });
 });

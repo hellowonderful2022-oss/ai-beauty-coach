@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { scalpLine } from "@/lib/face-regions";
 import { SCAN_DURATION_MS, type FaceScan } from "@/lib/use-face-scan";
-import type { FaceFrame, ScanMode } from "@/types/beauty";
+import type { FaceFrame, ScanMode, SkinMetric } from "@/types/beauty";
 import { toBlueTone } from "./blue-tone";
 import { drawMesh, drawSurface, project, type View } from "./draw-face";
 import { drawMarkers } from "./draw-markers";
@@ -13,6 +13,7 @@ interface Props {
   scan: FaceScan;
   /** 아래쪽에서 다른 UI가 가리는 비율(0~1). 얼굴을 남은 공간 가운데로 옮긴다. */
   covered: number;
+  focus: SkinMetric | null;
 }
 
 const TOP_RESERVED = 68;
@@ -58,10 +59,12 @@ function fitFace(frame: FaceFrame, width: number, height: number, covered: numbe
 
 const ease = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
-export function ScannerCanvas({ scan, covered }: Props) {
+export function ScannerCanvas({ scan, covered, focus }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<View | null>(null);
   const { readFrame, phase, mode, capture, result, startedAt } = scan;
+  /** 결과가 처음 나온 시각. 항목을 눌러 다시 그려도 등장 효과가 반복되지 않게 한다. */
+  const shownRef = useRef<{ result: unknown; at: number }>({ result: null, at: 0 });
   const toned = useMemo(() => (capture?.image ? toBlueTone(capture.image) : null), [capture]);
 
   // 입력이 바뀌면 이전 확대 상태에서 이어지지 않고 바로 맞춘다.
@@ -72,7 +75,6 @@ export function ScannerCanvas({ scan, covered }: Props) {
   useEffect(() => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
-    const doneAt = performance.now();
     let handle = 0;
     let width = 0;
     let height = 0;
@@ -149,7 +151,8 @@ export function ScannerCanvas({ scan, covered }: Props) {
       });
       if (laserY !== undefined) drawLaser(ctx, laserY, width);
       if (phase === "done" && result) {
-        drawMarkers(ctx, points, result, now, ease((now - doneAt - 250) / 700), width);
+        if (shownRef.current.result !== result) shownRef.current = { result, at: now };
+        drawMarkers(ctx, points, result, focus, now, ease((now - shownRef.current.at - 250) / 700), width);
       }
     };
     handle = requestAnimationFrame(render);
@@ -157,7 +160,7 @@ export function ScannerCanvas({ scan, covered }: Props) {
       cancelAnimationFrame(handle);
       observer.disconnect();
     };
-  }, [readFrame, phase, result, startedAt, toned, covered, mode]);
+  }, [readFrame, phase, result, startedAt, toned, covered, mode, focus]);
 
   return (
     <canvas

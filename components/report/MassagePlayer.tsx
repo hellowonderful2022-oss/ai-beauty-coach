@@ -7,20 +7,41 @@ import type { Point3 } from "@/types/beauty";
 import { drawMesh, drawSurface, project } from "../scanner/draw-face";
 import { CANVAS } from "../scanner/theme";
 
-/** 유튜브 ID가 있으면 영상을, 없으면 내장 동작 가이드를 재생한다. */
+/** 내장 동작 가이드와 유튜브 영상을 함께 보여 준다. */
 export function MassagePlayer({ routine }: { routine: MassageRoutine }) {
-  if (routine.youtubeId) {
-    return (
-      <iframe
-        className="aspect-video w-full rounded-xl border border-line"
-        src={`https://www.youtube-nocookie.com/embed/${routine.youtubeId}?playsinline=1`}
-        title={routine.title}
-        allow="encrypted-media; picture-in-picture; fullscreen"
-        allowFullScreen
-      />
-    );
-  }
-  return <GuidePlayer key={routine.id} routine={routine} />;
+  const [playing, setPlaying] = useState<string | null>(null);
+  return (
+    <>
+      <GuidePlayer routine={routine} />
+      {routine.videos.length > 0 && <h4 className="mt-6 mb-2 font-bold">영상으로 따라 하기</h4>}
+      <ul className="space-y-2">
+        {routine.videos.map(({ youtubeId, title }) => (
+          <li key={youtubeId}>
+            {playing === youtubeId ? (
+              <iframe
+                className="aspect-video w-full rounded-xl border border-line"
+                src={`https://www.youtube-nocookie.com/embed/${youtubeId}?playsinline=1&autoplay=1`}
+                title={title}
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPlaying(youtubeId)}
+                className="btn-quiet flex min-h-13 w-full items-center gap-3 px-4 py-3 text-left text-sm"
+              >
+                <svg viewBox="0 0 24 24" className="size-6 shrink-0 text-cyan" fill="currentColor" aria-hidden>
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                {title}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 const WIDTH = 800;

@@ -1,12 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { FacialAnalysisResult } from "@/types/beauty";
+import type { useReferenceFace } from "@/lib/use-reference-face";
+import type { FacialAnalysisResult, SkinMetric } from "@/types/beauty";
 import { MakeupSwipe } from "../makeup/MakeupSwipe";
 import { HomecareCard, MassageCard, ProcedureCard } from "./cards";
+import { averageScore, SkinScores } from "./SkinScores";
+import { StyleCompare } from "./StyleCompare";
 
 const TABS = [
-  { id: "homecare", label: "홈케어" },
+  { id: "skin", label: "피부" },
+  { id: "style", label: "추구미" },
   { id: "massage", label: "마사지" },
   { id: "procedure", label: "시술" },
   { id: "makeup", label: "메이크업" },
@@ -18,22 +22,25 @@ export const SHEET_HALF = 0.52;
 const SHEET_FULL = 0.92;
 const DRAG_THRESHOLD = 50;
 
-interface Props {
+export interface SheetProps {
   result: FacialAnalysisResult;
+  reference: ReturnType<typeof useReferenceFace>;
+  focus: SkinMetric | null;
+  onFocus: (metric: SkinMetric | null) => void;
   onOpenReport: () => void;
   onPreviewMakeup: (index: number) => void;
 }
 
-function headline({ contourDiagnosis, skinStatus }: FacialAnalysisResult) {
-  const parts = [
-    contourDiagnosis.volumeLossAreas.length && `${contourDiagnosis.volumeLossAreas.join("·")} 볼륨 꺼짐`,
-    skinStatus.dryAreas.length && `${skinStatus.dryAreas.join("·")} 건조`,
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "볼륨 꺼짐이나 건조한 부위는 없어요";
+/** 가장 먼저 챙길 것: 볼륨 꺼짐과 점수가 낮은 피부 항목 */
+function headline({ contourDiagnosis, skinScores }: FacialAnalysisResult) {
+  const lowest = [...skinScores].sort((a, b) => a.score - b.score).slice(0, 2);
+  const skin = `${lowest.map(({ metric }) => metric).join("·")}부터 챙겨요`;
+  const { volumeLossAreas } = contourDiagnosis;
+  return volumeLossAreas.length ? `${volumeLossAreas.join("·")} 볼륨 꺼짐, ${skin}` : skin;
 }
 
-export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props) {
-  const [tab, setTab] = useState<Tab>("homecare");
+export function DiagnosisSheet({ result, reference, focus, onFocus, onOpenReport, onPreviewMakeup }: SheetProps) {
+  const [tab, setTab] = useState<Tab>("skin");
   const [full, setFull] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
   const dragStart = useRef(0);
@@ -90,7 +97,9 @@ export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props)
       <div className="shrink-0 px-5 pb-3">
         <h2 className="text-xl leading-snug font-bold text-balance">{headline(result)}</h2>
         <div className="mt-2 flex items-center gap-3 text-sm">
-          <span className="shrink-0 text-mute">비대칭 지수</span>
+          <span className="shrink-0 text-mute">피부 점수</span>
+          <span className="shrink-0 font-bold tabular-nums">{averageScore(result)}점</span>
+          <span className="ml-3 shrink-0 text-mute">비대칭 지수</span>
           <span className="h-1.5 flex-1 rounded-full bg-line" aria-hidden>
             <span className="block h-full rounded-full bg-cyan" style={{ width: `${Math.max(2, score)}%` }} />
           </span>
@@ -98,7 +107,7 @@ export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props)
         </div>
         <p className={`mt-2 text-xs ${result.meta.engine === "mock" ? "text-heat" : "text-mute"}`}>
           {result.meta.engine === "mock"
-            ? "데모 데이터예요. 비대칭 지수만 실제로 측정했어요."
+            ? "데모 데이터예요. 비대칭 지수와 모공 크기, 추구미 비교만 실제로 측정해요."
             : "사진을 보고 AI가 추정한 결과예요. 의학적 진단이 아니에요."}
         </p>
       </div>
@@ -127,7 +136,13 @@ export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props)
         aria-labelledby={`tab-${tab}`}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 pt-5 pb-[max(2rem,env(safe-area-inset-bottom))]"
       >
-        {tab === "homecare" && <HomecareCard result={result} />}
+        {tab === "skin" && (
+          <div className="space-y-9">
+            <SkinScores result={result} focus={focus} onFocus={onFocus} onOpenMassage={() => choose("massage")} />
+            <HomecareCard result={result} />
+          </div>
+        )}
+        {tab === "style" && <StyleCompare reference={reference} />}
         {tab === "massage" && <MassageCard result={result} />}
         {tab === "procedure" && <ProcedureCard result={result} onOpenReport={onOpenReport} />}
         {tab === "makeup" && <MakeupSwipe onPreview={onPreviewMakeup} />}

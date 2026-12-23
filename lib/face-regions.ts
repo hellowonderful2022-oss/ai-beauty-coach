@@ -16,6 +16,8 @@ const VOLUME_LANDMARKS: Record<VolumeLossArea, number[]> = {
 const SKIN_LANDMARKS: Record<SkinArea, { points: number[]; paired: boolean }> = {
   볼: { points: [117, 101, 36, 205, 123], paired: true },
   이마: { points: [108, 337, 151, 9], paired: false },
+  코: { points: [5, 4, 45, 275], paired: false },
+  입술: { points: [61, 291, 0, 17], paired: false },
   "코 옆": { points: [129, 102, 203, 142], paired: true },
   입가: { points: [57, 43, 202, 212], paired: true },
   턱: { points: [201, 421, 199, 175], paired: false },

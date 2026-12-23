@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { analysisResultSchema } from "./analysis-schema";
-import type { FaceAnalysisInput, FacialAnalysisResult } from "@/types/beauty";
+import type { FaceAnalysisInput, FacialAnalysisResult, PoreMeasurement } from "@/types/beauty";
 
 /**
  * AI 교체 지점 — AI를 바꿀 때 수정하는 유일한 파일.
@@ -18,8 +18,8 @@ export async function analyzeFace(input: FaceAnalysisInput): Promise<FacialAnaly
 
 const MODEL = "claude-opus-5-6";
 
-/** 비대칭 지수는 3D 좌표로 이미 측정했으므로 Claude에게 추측시키지 않는다. */
-const claudeSchema = analysisResultSchema.omit({ meta: true }).extend({
+/** 비대칭 지수와 모공 크기는 앱이 이미 측정했으므로 Claude에게 추측시키지 않는다. */
+const claudeSchema = analysisResultSchema.omit({ meta: true, poreMeasurement: true }).extend({
   contourDiagnosis: analysisResultSchema.shape.contourDiagnosis.omit({ asymmetryScore: true }),
 });
 
@@ -28,6 +28,11 @@ const INSTRUCTIONS = `당신은 사용자가 직접 올린 자기 얼굴 사진�
 판단 기준
 - 사진에서 실제로 보이는 것만 근거로 삼습니다. 조명, 화장, 보정, 화질 때문에 확실하지 않으면 해당 부위를 넣지 말고 comment에 그 이유를 적습니다. 문제가 없으면 빈 배열과 false가 올바른 답입니다.
 - 그늘은 조명 때문일 수 있습니다. 볼륨 꺼짐은 양쪽 조명 차이로 설명되지 않을 때만 넣습니다.
+- skinScores에는 수분, 각질, 붉은 기, 유분, 모공, 입술, 흉터를 하나씩 모두 넣습니다. 100점은 흠이 전혀 보이지 않는 피부입니다. 85점 이상은 가까이서도 거의 안 보임, 65~84점은 가까이서 보임, 40~64점은 평소 거리에서도 보임, 40점 미만은 뚜렷함입니다. 항목을 서로 독립적으로 매기고, 확실하지 않으면 finding에 적습니다.
+- 유분은 번들거림이 적을수록 높은 점수입니다. 방금 바른 제품이나 조명 때문일 수 있으면 그렇게 적습니다.
+- 모공 finding에는 함께 받은 측정값(방향, 크기)을 근거로 피지형인지 탄력 저하형인지 설명합니다. 측정값이 없으면 숫자를 지어내지 않습니다.
+- 흉터는 패인 흉터, 튀어나온 흉터, 색소 자국을 구분합니다. 지금 난 뾰루지는 흉터가 아닙니다.
+- areas에는 그 증상이 보이는 부위만 넣습니다.
 - creamLayers는 건조 징후가 없으면 1, 뚜렷할수록 늘립니다.
 - exfoliationNeeded가 false면 exfoliationAreas는 빈 배열입니다.
 - 두피 탄력은 사진으로 잴 수 없습니다. 이마 가로 주름이나 눈썹을 치켜올린 긴장이 보일 때만 scalpTightnessAlert를 true로 하고, 추정이라고 적습니다.
@@ -38,11 +43,11 @@ const INSTRUCTIONS = `당신은 사용자가 직접 올린 자기 얼굴 사진�
 - homecareLimitReached는 볼륨 꺼짐이나 처짐이 뚜렷해 홈케어로 달라지기 어려울 때만 true입니다. 애매하거나 미성년자로 보일 수 있으면 false입니다.
 - true일 때만 suggestedProcedures에 상담 때 물어볼 시술을 최대 3개 넣고, false면 빈 배열로 둡니다. targetAreas는 volumeLossAreas에 있는 부위만 씁니다.
 - caution에는 중요한 부작용을 꼭 적습니다. 효과를 보장하지 않습니다.
-- expectedImprovement에는 시술을 넣었다면 기대할 수 있는 변화와 개인차를, 아니라면 홈케어로 기대할 수 있는 변화를 적습니다.
+- expectedImprovement에는 시술을 넣었다면 기대할 수 있는 변화와 개인차를, 아니라면 오늘부터 할 수 있는 구체적인 관리와 기대할 수 있는 변화를 적습니다. "할 것이 없다"고 끝내지 않습니다.
 
 말투
 - 한국어 해요체로 짧고 다정하게 씁니다. 각 문장 필드는 한두 문장입니다.
-- 외모를 평가하거나 점수 매기지 않고, 병명을 말하지 않습니다. 인물이 누구인지, 나이, 인종을 언급하지 않습니다.
+- 점수는 피부 상태에만 매깁니다. 얼굴의 아름다움을 평가하지 않고, 병명을 말하지 않습니다. 인물이 누구인지, 나이, 인종을 언급하지 않습니다.
 - 점이나 상처처럼 진료가 필요해 보이는 것이 있으면 skinStatus.comment에서 피부과 확인을 권합니다.`;
 
 async function analyzeWithClaude(
@@ -67,7 +72,7 @@ async function analyzeWithClaude(
           },
           {
             type: "text",
-            text: `오늘 스캔한 제 얼굴이에요. 고개 좌우 회전 ${measurements.yawDeg}도, 기울기 ${measurements.rollDeg}도로 찍혔어요. 분석해 주세요.`,
+            text: `오늘 스캔한 제 얼굴이에요. 고개 좌우 회전 ${measurements.yawDeg}도, 기울기 ${measurements.rollDeg}도로 찍혔어요. ${describePores(measurements.pores)} 분석해 주세요.`,
           },
         ],
       },
@@ -78,13 +83,15 @@ async function analyzeWithClaude(
   if (response.stop_reason !== "end_turn" || !response.parsed_output) {
     throw new Error(`Claude가 결과를 내지 못했습니다: ${response.stop_reason}`);
   }
-  const { skinStatus, contourDiagnosis, eyebrowAlert, clinicalRecommendation } = response.parsed_output;
+  const { skinStatus, skinScores, contourDiagnosis, eyebrowAlert, clinicalRecommendation } = response.parsed_output;
   return {
     // 규격의 약속(필요 없으면 빈 배열)을 코드로 한 번 더 지킨다.
     skinStatus: {
       ...skinStatus,
       exfoliationAreas: skinStatus.exfoliationNeeded ? skinStatus.exfoliationAreas : [],
     },
+    skinScores,
+    poreMeasurement: measurements.pores,
     contourDiagnosis: { ...contourDiagnosis, asymmetryScore: measurements.asymmetryScore },
     eyebrowAlert,
     clinicalRecommendation: {
@@ -97,6 +104,14 @@ async function analyzeWithClaude(
   };
 }
 
+function describePores(pores: PoreMeasurement | null) {
+  if (!pores) return "모공은 해상도가 부족해 재지 못했어요.";
+  const shape = pores.orientation
+    ? `${pores.orientation}, 긴 쪽이 짧은 쪽의 ${pores.elongation}배`
+    : "방향은 해상도가 부족해 알 수 없음";
+  return `볼 모공을 재 보니 평균 ${pores.averageMm}mm, 1cm²당 ${pores.perCm2}개, ${shape}이에요.`;
+}
+
 /** 사진을 보지 않고 만든 예시. 비대칭 지수만 실제 측정값이다. */
 function demoResult(input: FaceAnalysisInput): FacialAnalysisResult {
   return {
@@ -107,6 +122,16 @@ function demoResult(input: FaceAnalysisInput): FacialAnalysisResult {
       exfoliationAreas: ["코 옆", "턱"],
       comment: "볼과 입가가 건조해요. 수분크림을 얇게 펴 바르고 1분씩 흡수시키며 덧발라 주세요.",
     },
+    skinScores: [
+      { metric: "수분", score: 58, areas: ["볼", "입가"], finding: "볼과 입가 결이 거칠고 당겨 보여요." },
+      { metric: "각질", score: 66, areas: ["코 옆", "턱"], finding: "콧방울 옆과 턱에 하얀 각질이 일어나 있어요." },
+      { metric: "붉은 기", score: 72, areas: ["볼"], finding: "양 볼에 옅은 붉은 기가 있어요." },
+      { metric: "유분", score: 74, areas: ["코", "이마"], finding: "코와 이마 가운데가 조금 번들거려요." },
+      { metric: "모공", score: 63, areas: ["볼", "코"], finding: "코 옆 볼 모공이 가까이서 보여요." },
+      { metric: "입술", score: 70, areas: ["입술"], finding: "아랫입술에 세로 주름이 보여요." },
+      { metric: "흉터", score: 88, areas: [], finding: "눈에 띄는 흉터는 없어요." },
+    ],
+    poreMeasurement: input.measurements.pores,
     contourDiagnosis: {
       volumeLossAreas: ["옆볼", "팔자"],
       asymmetryScore: input.measurements.asymmetryScore,

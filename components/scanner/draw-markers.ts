@@ -1,8 +1,23 @@
 import { liftAnchors, scalpLine, skinRegions, volumeRegions } from "@/lib/face-regions";
-import type { FacialAnalysisResult, Point3, SkinArea } from "@/types/beauty";
+import type { FacialAnalysisResult, Point3, SkinArea, SkinMetric } from "@/types/beauty";
 import { CANVAS } from "./theme";
 
 type Ctx = CanvasRenderingContext2D;
+
+const METRIC_COLOR: Record<SkinMetric, string> = {
+  수분: "#00E5FF",
+  각질: "#DCEBFF",
+  "붉은 기": "#FF6B8B",
+  유분: "#FFD84D",
+  모공: "#8FB4FF",
+  입술: "#FF8FB8",
+  흉터: "#C79BFF",
+};
+/** 넓게 번지는 증상은 점선 상자 대신 색 번짐으로 표시한다. */
+const DIFFUSE: SkinMetric[] = ["붉은 기", "유분"];
+/** 선택한 항목이 없으면 이 점수보다 낮은 항목 중 낮은 순으로 보여 준다. */
+const SHOW_BELOW = 80;
+const SHOW_COUNT = 3;
 
 interface Label {
   text: string;
@@ -15,13 +30,20 @@ export function drawMarkers(
   ctx: Ctx,
   points: Point3[],
   result: FacialAnalysisResult,
+  focus: SkinMetric | null,
   now: number,
   appear: number,
   width: number,
 ) {
   const faceWidth = Math.abs(points[454].x - points[234].x) || 1;
-  const { volumeLossAreas, scalpTightnessAlert } = result.contourDiagnosis;
-  const { dryAreas, exfoliationNeeded, exfoliationAreas } = result.skinStatus;
+  const volumeLossAreas = focus ? [] : result.contourDiagnosis.volumeLossAreas;
+  const scalpTightnessAlert = !focus && result.contourDiagnosis.scalpTightnessAlert;
+  const metrics = focus
+    ? result.skinScores.filter((item) => item.metric === focus)
+    : result.skinScores
+        .filter((item) => item.score < SHOW_BELOW && item.areas.length > 0)
+        .sort((a, b) => a.score - b.score)
+        .slice(0, SHOW_COUNT);
   const left: Label[] = [];
   const right: Label[] = [];
 
@@ -36,21 +58,23 @@ export function drawMarkers(
     left.push({ text: `${area} 꺼짐`, color: CANVAS.orange, anchor: regions[0].center });
   }
 
-  const skin = new Map<SkinArea, string[]>();
-  dryAreas.forEach((area) => skin.set(area, ["건조"]));
-  if (exfoliationNeeded) {
-    exfoliationAreas.forEach((area) => skin.set(area, [...(skin.get(area) ?? []), "각질"]));
-  }
-  for (const [area, issues] of skin) {
-    const regions = skinRegions(points, area);
-    for (const region of regions) {
-      const w = Math.max(region.halfWidth * 1.15, faceWidth * 0.055);
-      const h = Math.max(region.halfHeight * 1.15, faceWidth * 0.055);
-      drawTarget(ctx, region.center, w, h, now);
+  const names = new Map<SkinArea, SkinMetric[]>();
+  for (const { metric, areas } of metrics) {
+    for (const area of areas) {
+      names.set(area, [...(names.get(area) ?? []), metric]);
+      for (const region of skinRegions(points, area)) {
+        const w = Math.max(region.halfWidth * 1.15, faceWidth * 0.055);
+        const h = Math.max(region.halfHeight * 1.15, faceWidth * 0.055);
+        if (DIFFUSE.includes(metric)) drawGlow(ctx, region.center, Math.max(w, h) * 1.5, METRIC_COLOR[metric]);
+        else drawTarget(ctx, region.center, w, h, now, METRIC_COLOR[metric]);
+      }
     }
+  }
+  for (const [area, labels] of names) {
+    const regions = skinRegions(points, area);
     right.push({
-      text: `${area} ${issues.join("·")}`,
-      color: CANVAS.cyan,
+      text: `${area} ${labels.join("·")}`.replace("입술 입술", "입술"),
+      color: METRIC_COLOR[labels[0]],
       anchor: regions[regions.length - 1].center,
     });
   }
@@ -105,12 +129,23 @@ function drawLiftArrow(ctx: Ctx, from: Point3, anchor: Point3, faceWidth: number
   ctx.restore();
 }
 
-function drawTarget(ctx: Ctx, center: Point3, w: number, h: number, now: number) {
+function drawGlow(ctx: Ctx, center: Point3, radius: number, color: string) {
+  const glow = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, radius);
+  glow.addColorStop(0, `${color}A6`);
+  glow.addColorStop(0.55, `${color}4D`);
+  glow.addColorStop(1, `${color}00`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTarget(ctx: Ctx, center: Point3, w: number, h: number, now: number, color: string) {
   const corner = Math.min(w, h) * 0.45;
   ctx.save();
   ctx.translate(center.x, center.y);
-  ctx.strokeStyle = CANVAS.cyan;
-  ctx.fillStyle = "rgba(0,229,255,0.09)";
+  ctx.strokeStyle = color;
+  ctx.fillStyle = `${color}17`;
   ctx.fillRect(-w, -h, w * 2, h * 2);
   ctx.lineWidth = 1.2;
   ctx.setLineDash([4, 4]);

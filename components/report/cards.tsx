@@ -2,7 +2,9 @@
 
 import { MASSAGE_ROUTINES } from "@/lib/massage-routines";
 import type { FacialAnalysisResult } from "@/types/beauty";
+import { METRIC_CARE } from "@/lib/care-catalog";
 import { MassagePlayer } from "./MassagePlayer";
+import { PriceNote, ProcedureList } from "./Offers";
 
 type Result = { result: FacialAnalysisResult };
 
@@ -77,7 +79,7 @@ export function MassageCard({ result: { contourDiagnosis } }: Result) {
         {routine.title} <span className="font-medium text-mute">{minutes}분</span>
       </h3>
       <p className="mt-1 mb-4 leading-relaxed text-mute">{comment}</p>
-      <MassagePlayer routine={routine} />
+      <MassagePlayer key={routine.id} routine={routine} />
       {scalpTightnessAlert && (
         <p className="mt-4 rounded-lg border border-heat/50 bg-heat/10 px-4 py-3 text-sm leading-relaxed">
           두피가 당겨 있어요. 헤어라인부터 정수리까지 두피 마사지를 함께 해 주세요.
@@ -96,15 +98,29 @@ export function MassageCard({ result: { contourDiagnosis } }: Result) {
 }
 
 export function ProcedureCard({
-  result: { clinicalRecommendation },
+  result: { clinicalRecommendation, skinScores },
   onOpenReport,
 }: Result & { onOpenReport: () => void }) {
   const { homecareLimitReached, suggestedProcedures, expectedImprovement } = clinicalRecommendation;
+  const lowest = [...skinScores].sort((a, b) => a.score - b.score).slice(0, 3);
+  const optional = [...new Set(lowest.flatMap(({ metric }) => METRIC_CARE[metric].procedureIds))];
+  const options = (
+    <>
+      <p className="mt-6 mb-3 font-semibold">
+        {lowest.map(({ metric }) => metric).join(", ")} 점수를 더 올리고 싶다면
+      </p>
+      <ProcedureList ids={optional} />
+      <div className="mt-3">
+        <PriceNote />
+      </div>
+    </>
+  );
   if (!homecareLimitReached) {
     return (
       <div>
-        <h3 className="text-lg font-bold">지금은 홈케어로 충분해요</h3>
+        <h3 className="text-lg font-bold">꼭 받아야 할 시술은 없어요</h3>
         <p className="mt-1 leading-relaxed text-mute">{expectedImprovement}</p>
+        {options}
       </div>
     );
   }
@@ -130,6 +146,7 @@ export function ProcedureCard({
       <p className="mt-3 text-xs leading-relaxed text-mute">
         의학적 진단이 아니에요. 시술은 반드시 전문의와 상담한 뒤 결정하세요.
       </p>
+      {options}
     </div>
   );
 }

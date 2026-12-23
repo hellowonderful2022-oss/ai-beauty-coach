@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { requestAnalysis } from "./analysis-client";
 import { measureFace } from "./face-geometry";
 import { detectInImage, prepareVideoDetector } from "./face-landmarker";
+import { measurePores } from "./pore-analysis";
 import { sampleFrame } from "./sample-face";
 import type { FaceFrame, FaceMeasurements, FacialAnalysisResult, ScanMode } from "@/types/beauty";
 
@@ -16,8 +17,12 @@ export const SCAN_STAGES = [
 ] as const;
 
 const FRAME_MAX = 960;
-const UPLOAD_MAX = 768;
+const UPLOAD_MAX = 1280;
+/** 모공을 재려면 원본에 가까운 해상도가 필요하다. */
+const PHOTO_MAX = 4096;
 
+/** 스캔 전에 실시간으로 보여 주는 값. 모공은 스캔할 때만 잰다. */
+export type HeadPose = Omit<FaceMeasurements, "pores">;
 export type ScanPhase = "ready" | "scanning" | "done";
 export type ScanNotice =
   | "camera-denied"
@@ -35,7 +40,7 @@ export interface FaceScan {
   preparing: boolean;
   /** 지금 화면에서 얼굴이 잡혔는지 */
   faceFound: boolean;
-  measurements: FaceMeasurements | null;
+  measurements: HeadPose | null;
   /** SCAN_STAGES 인덱스 */
   stage: number;
   /** performance.now() 기준 스캔 시작 시각. phase가 scanning일 때만 의미가 있다. */
@@ -63,7 +68,16 @@ function createCanvas(width: number, height: number) {
 function scaledCopy(source: CanvasImageSource, width: number, height: number, max: number) {
   const ratio = Math.min(1, max / Math.max(width, height));
   const canvas = createCanvas(width * ratio, height * ratio);
-  canvas.getContext("2d")!.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext("2d")!;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+export async function readPhoto(file: File, max: number): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const canvas = scaledCopy(bitmap, bitmap.width, bitmap.height, max);
+  bitmap.close();
   return canvas;
 }
 
@@ -77,7 +91,7 @@ export function useFaceScan(): FaceScan {
   const [phase, setPhase] = useState<ScanPhase>("ready");
   const [preparing, setPreparing] = useState(false);
   const [faceFound, setFaceFound] = useState(true);
-  const [measurements, setMeasurements] = useState<FaceMeasurements | null>(null);
+  const [measurements, setMeasurements] = useState<HeadPose | null>(null);
   const [stage, setStage] = useState(0);
   const [startedAt, setStartedAt] = useState(0);
   const [notice, setNotice] = useState<ScanNotice | null>(null);
@@ -184,9 +198,7 @@ export function useFaceScan(): FaceScan {
 
       let image: HTMLCanvasElement;
       try {
-        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-        image = scaledCopy(bitmap, bitmap.width, bitmap.height, 1280);
-        bitmap.close();
+        image = await readPhoto(file, PHOTO_MAX);
       } catch {
         fail("photo-unreadable");
         return;
@@ -288,7 +300,7 @@ export function useFaceScan(): FaceScan {
         image:
           frame.image &&
           scaledCopy(frame.image, frame.width, frame.height, UPLOAD_MAX).toDataURL("image/jpeg", 0.88),
-        measurements: measured,
+        measurements: { ...measured, pores: frame.image && measurePores(frame.image, source.landmarks) },
       },
       controller.signal,
     );

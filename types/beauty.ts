@@ -11,8 +11,12 @@
 export const VOLUME_LOSS_AREAS = ["옆볼", "팔자", "눈밑", "관자", "턱선"] as const;
 export type VolumeLossArea = (typeof VOLUME_LOSS_AREAS)[number];
 
-export const SKIN_AREAS = ["볼", "이마", "코 옆", "입가", "턱"] as const;
+export const SKIN_AREAS = ["볼", "이마", "코", "코 옆", "입가", "입술", "턱"] as const;
 export type SkinArea = (typeof SKIN_AREAS)[number];
+
+/** 피부 점수 항목. 모두 0~100점이고 100점은 흠이 보이지 않는 "깐달걀" 피부다. */
+export const SKIN_METRICS = ["수분", "각질", "붉은 기", "유분", "모공", "입술", "흉터"] as const;
+export type SkinMetric = (typeof SKIN_METRICS)[number];
 
 export const MASSAGE_ROUTINE_IDS = [
   "cheek-lift-guasha",
@@ -34,6 +38,27 @@ export interface SkinStatus {
   exfoliationAreas: SkinArea[];
   /** 오늘의 스킨케어 코멘트 */
   comment: string;
+}
+
+export interface SkinScore {
+  metric: SkinMetric;
+  /** 0~100. 높을수록 좋다 */
+  score: number;
+  /** 해당 증상이 보이는 부위 */
+  areas: SkinArea[];
+  /** 사진에서 보이는 상태 */
+  finding: string;
+}
+
+export interface PoreMeasurement {
+  /** 눈에 띄는 모공의 평균 지름(mm). 홍채 크기로 환산한 추정치 */
+  averageMm: number;
+  /** 얼굴 세로축 기준 모공이 늘어난 방향. 해상도가 부족해 알 수 없으면 null */
+  orientation: "세로형" | "가로형" | "원형" | null;
+  /** 긴 쪽 ÷ 짧은 쪽. 1이면 완전한 원 */
+  elongation: number;
+  /** 볼 1cm²당 눈에 띄는 모공 수 */
+  perCm2: number;
 }
 
 export interface ContourDiagnosis {
@@ -85,6 +110,10 @@ export interface AnalysisMeta {
 
 export interface FacialAnalysisResult {
   skinStatus: SkinStatus;
+  /** SKIN_METRICS의 모든 항목이 하나씩 들어 있다 */
+  skinScores: SkinScore[];
+  /** 사진 해상도가 부족하면 null */
+  poreMeasurement: PoreMeasurement | null;
   contourDiagnosis: ContourDiagnosis;
   eyebrowAlert: EyebrowAlert;
   clinicalRecommendation: ClinicalRecommendation;
@@ -103,6 +132,8 @@ export interface FaceMeasurements {
   yawDeg: number;
   /** 고개 기울기(도). 0이 수평 */
   rollDeg: number;
+  /** 사진 픽셀에서 잰 모공. 잴 수 없으면 null */
+  pores: PoreMeasurement | null;
 }
 
 export interface FaceAnalysisInput {
@@ -128,6 +159,74 @@ export interface FaceFrame {
   height: number;
   /** 얼굴을 찾지 못하면 null. 앞의 468개가 메쉬 정점 */
   landmarks: Point3[] | null;
+}
+
+/* ── 추구미 비교 ──────────────────────────────────────────── */
+
+export type FaceFeatureGroup = "골격" | "눈썹" | "눈" | "코" | "입";
+
+export interface FaceFeatureComparison {
+  id: string;
+  group: FaceFeatureGroup;
+  label: string;
+  unit: "°" | "%";
+  mine: number;
+  target: number;
+  /** 0~100. 100이면 같다 */
+  similarity: number;
+  /** 차이를 말로 풀어 쓴 문장 */
+  difference: string;
+  /** 방법별로 바꿀 수 있는 정도 */
+  massage: string;
+  makeup: string;
+  /** lib/care-catalog.ts의 시술 ID */
+  procedureIds: string[];
+}
+
+/** 정면으로 돌려 놓은 얼굴. 단위 mm, 원점은 미간. */
+export type FrontalFace = Point3[];
+
+export interface FaceComparison {
+  similarity: number;
+  features: FaceFeatureComparison[];
+  mine: FrontalFace;
+  /** 연구에서 보고된 범위 안에서 그린 마사지 후 예상 윤곽 */
+  afterMassage: FrontalFace;
+  /** 내 얼굴 폭에 맞춰 크기를 조절한 추구미 얼굴 */
+  target: FrontalFace;
+}
+
+/* ── 관리 방법과 비용 ─────────────────────────────────────── */
+
+export interface PriceRange {
+  min: number;
+  max: number;
+  /** 예: "1회" */
+  per: string;
+}
+
+export interface CareProduct {
+  id: string;
+  name: string;
+  how: string;
+  price: PriceRange;
+  searchQuery: string;
+  /** 자극이 있어 붉은 피부에는 미뤄야 하는 제품 */
+  irritating: boolean;
+  /** 제휴 링크. 있으면 화면에 반드시 "광고"로 표시된다 */
+  partnerUrl: string | null;
+}
+
+export interface CareProcedure {
+  id: string;
+  name: string;
+  effect: string;
+  downtime: string;
+  caution: string;
+  /** 근거 있는 시세를 찾지 못했으면 null */
+  price: PriceRange | null;
+  /** 정액 광고만 허용. 환자 연결 수수료는 의료법 위반 소지가 있다 */
+  sponsor: { clinic: string; url: string } | null;
 }
 
 /* ── 메이크업 ─────────────────────────────────────────────── */
