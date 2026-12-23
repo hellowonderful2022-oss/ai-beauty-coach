@@ -29,7 +29,7 @@ function headline({ contourDiagnosis, skinStatus }: FacialAnalysisResult) {
     contourDiagnosis.volumeLossAreas.length && `${contourDiagnosis.volumeLossAreas.join("·")} 볼륨 꺼짐`,
     skinStatus.dryAreas.length && `${skinStatus.dryAreas.join("·")} 건조`,
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "오늘은 특별한 문제가 없어요";
+  return parts.length ? parts.join(", ") : "볼륨 꺼짐이나 건조한 부위는 없어요";
 }
 
 export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props) {

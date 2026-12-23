@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { scalpLine } from "@/lib/face-regions";
 import { SCAN_DURATION_MS, type FaceScan } from "@/lib/use-face-scan";
-import type { FaceFrame } from "@/types/beauty";
+import type { FaceFrame, ScanMode } from "@/types/beauty";
 import { toBlueTone } from "./blue-tone";
 import { drawMesh, drawSurface, project, type View } from "./draw-face";
 import { drawMarkers } from "./draw-markers";
@@ -18,14 +18,20 @@ interface Props {
 const TOP_RESERVED = 68;
 const BOTTOM_RESERVED = 212;
 
-function fitFace(frame: FaceFrame, width: number, height: number, covered: number): View {
+function fitFace(frame: FaceFrame, width: number, height: number, covered: number, mode: ScanMode): View {
   const done = covered > 0;
   const top = TOP_RESERVED;
   const bottom = done ? height * (1 - covered) - 8 : height - BOTTOM_RESERVED;
   const area = Math.max(120, bottom - top);
   const cover = Math.max(width / frame.width, height / frame.height);
 
-  if (!frame.landmarks || (frame.image && !done)) {
+  // 가까이 찍은 사진은 화면을 채우면 얼굴이 잘리므로 얼굴에 맞춰 줄인다.
+  const closeUp =
+    mode === "photo" &&
+    frame.landmarks !== null &&
+    Math.abs(frame.landmarks[454].x - frame.landmarks[234].x) * cover > width * 0.8;
+
+  if (!frame.landmarks || (frame.image && !done && !closeUp)) {
     // 카메라와 사진은 화면을 가득 채운다.
     return {
       scale: cover,
@@ -91,7 +97,7 @@ export function ScannerCanvas({ scan, covered }: Props) {
       const frame = readFrame(now);
       if (!frame) return;
 
-      const target = fitFace(frame, width, height, covered);
+      const target = fitFace(frame, width, height, covered, mode);
       const from = viewRef.current ?? target;
       const k = 0.12;
       const view: View = {
@@ -151,7 +157,7 @@ export function ScannerCanvas({ scan, covered }: Props) {
       cancelAnimationFrame(handle);
       observer.disconnect();
     };
-  }, [readFrame, phase, result, startedAt, toned, covered]);
+  }, [readFrame, phase, result, startedAt, toned, covered, mode]);
 
   return (
     <canvas

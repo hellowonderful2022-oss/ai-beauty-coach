@@ -11,7 +11,9 @@ export function HomecareCard({ result: { skinStatus, eyebrowAlert } }: Result) {
   return (
     <div className="space-y-7">
       <section>
-        <h3 className="text-lg font-bold">수분크림을 {creamLayers}번 덧발라 주세요</h3>
+        <h3 className="text-lg font-bold">
+          {creamLayers === 1 ? "수분크림을 얇게 한 번만 발라 주세요" : `수분크림을 ${creamLayers}번 덧발라 주세요`}
+        </h3>
         <div className="mt-3 flex gap-1.5" aria-hidden>
           {Array.from({ length: 5 }, (_, i) => (
             <span

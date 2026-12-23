@@ -167,10 +167,13 @@ export function createMakeupBase(frame: FaceFrame, width: number, height: number
   let y = height * 0.53 - cy * scale;
 
   if (frame.image) {
-    // 사진 바깥의 빈 공간이 보이지 않게 한다.
-    scale = Math.max(scale, width / frame.width, height / frame.height);
-    x = Math.min(0, Math.max(width - frame.width * scale, width / 2 - cx * scale));
-    y = Math.min(0, Math.max(height - frame.height * scale, height * 0.53 - cy * scale));
+    // 사진 바깥의 빈 공간이 보이지 않게 하되, 가까이 찍은 얼굴은 잘리지 않는 쪽을 택한다.
+    const cover = Math.max(width / frame.width, height / frame.height);
+    if ((maxX - minX) * cover <= width * 0.62) {
+      scale = Math.max(scale, cover);
+      x = Math.min(0, Math.max(width - frame.width * scale, width / 2 - cx * scale));
+      y = Math.min(0, Math.max(height - frame.height * scale, height * 0.53 - cy * scale));
+    }
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(frame.image, x, y, frame.width * scale, frame.height * scale);
   }
