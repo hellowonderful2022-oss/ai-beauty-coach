@@ -96,9 +96,11 @@ export function DiagnosisSheet({ result, onOpenReport, onPreviewMakeup }: Props)
           </span>
           <span className="shrink-0 font-bold tabular-nums">{score} / 100</span>
         </div>
-        {result.meta.engine === "mock" && (
-          <p className="mt-2 text-xs text-heat">데모 데이터예요. 비대칭 지수만 실제로 측정했어요.</p>
-        )}
+        <p className={`mt-2 text-xs ${result.meta.engine === "mock" ? "text-heat" : "text-mute"}`}>
+          {result.meta.engine === "mock"
+            ? "데모 데이터예요. 비대칭 지수만 실제로 측정했어요."
+            : "사진을 보고 AI가 추정한 결과예요. 의학적 진단이 아니에요."}
+        </p>
       </div>
 
       <div role="tablist" aria-label="진단 항목" className="flex shrink-0 border-b border-line px-2">

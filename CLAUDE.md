@@ -40,9 +40,12 @@
   → FacialAnalysisResult → components/
 ```
 
-## 실제 AI 연결 방법
+## AI 분석
 
-`lib/ai-provider.ts`의 `analyzeFace` 본문을 교체한다. 입력에는 이미 얼굴 이미지(JPEG data URL)와 측정값이 들어 있다. 반환할 때 `meta.engine`을 `"live"`로 바꾸면 화면의 데모 표시가 사라진다. `analysisResultSchema`를 `z.toJSONSchema()`로 바꿔 구조화 출력 스키마로 쓸 수 있다.
+- `lib/ai-provider.ts`가 Claude API로 사진을 분석한다. `.env.local`의 `ANTHROPIC_API_KEY`가 있어야 켜진다.
+- 키가 없거나 샘플 모드면 데모 결과(`meta.engine: "mock"`)를 돌려준다. 호출이 실패했을 때는 데모로 대신하지 않고 오류를 낸다.
+- 비대칭 지수는 랜드마크로 잰 값을 쓴다. AI에게 추측시키지 않는다.
+- 다른 AI로 바꿀 때는 `analyzeWithClaude`만 교체하고 `meta.engine`은 `"live"`로 둔다.
 
 ## 지켜야 할 안전 규칙
 

@@ -9,9 +9,20 @@ npm run dev:https  # 같은 와이파이의 휴대폰에서 카메라 테스트
 npm run check      # 타입 + 린트 + 테스트
 ```
 
+## 실제 AI 분석 켜기
+
+1. https://platform.claude.com 에서 API 키를 만들고 결제 수단을 등록합니다.
+2. `.env.example`을 `.env.local`로 복사하고 키를 넣습니다.
+3. `npm run dev`를 다시 실행합니다.
+
+키가 없으면 데모 데이터가 표시됩니다. 키가 있으면 카메라·사진 스캔 때 얼굴 이미지가 Anthropic으로 전송됩니다.
+비용이 드는 API이므로 로그인이나 사용량 제한 없이 인터넷에 공개 배포하지 마세요.
+
+## 구조
+
 - 개발 규칙과 구조: [`CLAUDE.md`](./CLAUDE.md)
 - 데이터 규격: [`types/beauty.ts`](./types/beauty.ts)
-- AI 교체 지점: [`lib/ai-provider.ts`](./lib/ai-provider.ts) — 지금은 데모 데이터를 돌려줍니다.
+- AI 교체 지점: [`lib/ai-provider.ts`](./lib/ai-provider.ts) — Claude API를 사용합니다.
 - 마사지 영상: [`lib/massage-routines.ts`](./lib/massage-routines.ts)의 `youtubeId`에 영상 ID를 넣으면 앱 안에서 재생됩니다.
 
 얼굴 인식 모델과 표준 얼굴 메쉬는 Google MediaPipe(Apache-2.0)를 사용합니다.

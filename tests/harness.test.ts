@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/analyze/route";
 import * as provider from "@/lib/ai-provider";
 import { analysisResultSchema } from "@/lib/analysis-schema";
@@ -15,6 +15,73 @@ const input: FaceAnalysisInput = {
 };
 const post = (body: unknown) =>
   POST(new Request("http://localhost/api/analyze", { method: "POST", body: JSON.stringify(body) }));
+
+beforeEach(() => vi.stubEnv("ANTHROPIC_API_KEY", ""));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Claude 분석", () => {
+  const photo: FaceAnalysisInput = { ...input, mode: "photo", image: "data:image/jpeg;base64,QUJD" };
+  const claudeSays = async (stop_reason: string, change: (output: Record<string, unknown>) => void = () => {}) => {
+    const { meta, ...rest } = await provider.analyzeFace(input);
+    const { asymmetryScore, ...contourDiagnosis } = rest.contourDiagnosis;
+    void meta;
+    void asymmetryScore;
+    const output = { ...rest, contourDiagnosis };
+    change(output);
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: "test",
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        stop_reason,
+        stop_sequence: null,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    return fetch;
+  };
+
+  it("사진을 보내고, 측정한 비대칭 지수를 합쳐 규격대로 돌려준다", async () => {
+    const fetch = await claudeSays("end_turn");
+    const response = await post(photo);
+    expect(response.status).toBe(200);
+    const result = analysisResultSchema.parse(await response.json());
+    expect(result.meta.engine).toBe("live");
+    expect(result.contourDiagnosis.asymmetryScore).toBe(23);
+
+    const body = JSON.parse(String(fetch.mock.calls[0][1].body));
+    expect(body.messages[0].content[0].source).toEqual({ type: "base64", media_type: "image/jpeg", data: "QUJD" });
+    expect(JSON.stringify(body.output_config.format)).not.toContain("asymmetryScore");
+  });
+
+  it("거절되면 데모로 대신하지 않고 오류를 낸다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await claudeSays("refusal");
+    expect((await post(photo)).status).toBe(502);
+  });
+
+  it("홈케어로 충분하면 시술을 보여주지 않는다", async () => {
+    await claudeSays("end_turn", (output) => {
+      (output.clinicalRecommendation as { homecareLimitReached: boolean }).homecareLimitReached = false;
+    });
+    const result = await provider.analyzeFace(photo);
+    expect(result.clinicalRecommendation.suggestedProcedures).toEqual([]);
+  });
+
+  it("샘플 모드는 Claude를 부르지 않는다", async () => {
+    const fetch = await claudeSays("end_turn");
+    expect((await provider.analyzeFace(input)).meta.engine).toBe("mock");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe("AI 교체 지점", () => {
   it("현재 AI의 결과가 표준 규격을 지킨다", async () => {
