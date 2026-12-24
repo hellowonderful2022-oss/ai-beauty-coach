@@ -14,7 +14,10 @@ interface Props {
 }
 
 export function averageScore({ skinScores }: FacialAnalysisResult) {
-  return Math.round(skinScores.reduce((sum, item) => sum + item.score, 0) / skinScores.length);
+  // 좋은 항목이 나쁜 항목을 가리지 않도록 가장 낮은 세 항목을 절반 비중으로 더 본다.
+  const scores = skinScores.map((item) => item.score).sort((a, b) => a - b);
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Math.round((mean(scores) + mean(scores.slice(0, 3))) / 2);
 }
 
 const barColor = (score: number) => (score >= 80 ? "bg-cyan" : score >= 60 ? "bg-cobalt" : "bg-heat");

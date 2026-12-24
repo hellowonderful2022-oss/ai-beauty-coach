@@ -63,3 +63,38 @@ export function pixelsPerMm(landmarks: Point3[]): number {
   }
   return distance(landmarks[234], landmarks[454]) / AVERAGE_FACE_WIDTH_MM;
 }
+
+/** 휴대폰 카메라의 초점거리 ÷ 사진 대각선(35mm 환산 26mm 렌즈). */
+const FOCAL_PER_DIAGONAL = 0.6;
+/** 성인 얼굴 폭으로 볼 수 있는 범위. 홍채 자로 잰 폭이 이보다 좁으면 가까이서 찍어 옆선이 말려 들어간 것이다. */
+const PLAUSIBLE_WIDTH_MM = { min: 125, max: 140 };
+
+export interface Straightened {
+  landmarks: Point3[];
+  /** 보정 전 얼굴 폭(mm). 좁을수록 가까이서 찍은 사진이다 */
+  measuredWidthMm: number;
+  corrected: boolean;
+}
+
+/**
+ * 가까이서 찍은 셀카의 원근 왜곡을 편다. 렌즈에서 먼 귀·턱선은 작게, 가까운 코는 크게 찍힌 것을 되돌린다.
+ * 초점거리는 가정이므로 얼굴 폭이 평균(약 140mm)을 넘지 않을 만큼만 편다.
+ */
+export function straightenSelfie(landmarks: Point3[], width: number, height: number): Straightened {
+  const scale = pixelsPerMm(landmarks);
+  const faceWidth = (points: Point3[]) => distance(points[234], points[454]) / scale;
+  const measuredWidthMm = Math.round(faceWidth(landmarks));
+  if (landmarks.length < 478 || measuredWidthMm >= PLAUSIBLE_WIDTH_MM.min) {
+    return { landmarks, measuredWidthMm, corrected: false };
+  }
+  const near = (FOCAL_PER_DIAGONAL * Math.hypot(width, height)) / scale;
+  const irisZ = (landmarks[468].z + landmarks[473].z) / 2;
+  const at = (distanceMm: number) =>
+    landmarks.map((p) => {
+      const k = 1 + (p.z - irisZ) / scale / distanceMm;
+      return { x: width / 2 + (p.x - width / 2) * k, y: height / 2 + (p.y - height / 2) * k, z: p.z };
+    });
+  let distanceMm = near;
+  while (faceWidth(at(distanceMm)) > PLAUSIBLE_WIDTH_MM.max) distanceMm *= 1.03;
+  return { landmarks: at(distanceMm), measuredWidthMm, corrected: true };
+}

@@ -41,6 +41,6 @@ export function BeautyApp() {
 
 /** 추구미 비교는 리포트와 함께 생겼다가 새로 스캔하면 사라진다. */
 function Report(props: Omit<SheetProps, "reference">) {
-  const reference = useReferenceFace(props.frame.landmarks);
+  const reference = useReferenceFace(props.frame);
   return <DiagnosisSheet {...props} reference={reference} />;
 }

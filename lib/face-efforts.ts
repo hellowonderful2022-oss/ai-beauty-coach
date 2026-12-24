@@ -1,4 +1,4 @@
-import { applyMassage, averageSimilarity, MASSAGE_MAX_WIDTH_MM } from "./face-comparison";
+import { applyMassage, averageSimilarity, reliableIds, MASSAGE_MAX_WIDTH_MM } from "./face-comparison";
 import type { FaceComparison, FaceEffort, FaceEffortId, FrontalFace } from "@/types/beauty";
 
 /** 이보다 적게 가까워지면 효과가 없는 것으로 본다(%p). */
@@ -10,6 +10,8 @@ interface Rule {
   label: string;
   /** 값마다 [최소, 최대] mm. 화장으로 흔히 조절하는 정도로 잡은 가정이다. */
   ranges: [number, number][];
+  /** 값마다 근거가 되는 비교 항목. 판정 보류된 항목이면 그 값은 조절하지 않는다 */
+  basis: string[];
   apply: (face: FrontalFace, values: number[]) => FrontalFace;
   describe: (values: number[]) => string;
   minutes: string;
@@ -32,6 +34,7 @@ const RULES: Rule[] = [
     id: "brow",
     label: "눈썹 정리",
     ranges: [[-3, 3], [-2, 2]],
+    basis: ["brow-angle", "brow-arch"],
     apply: (face, [tail, arch]) => nudge(nudge(face, [70, 300], 9, 0, tail), [105, 334], 8, 0, arch),
     describe: ([tail, arch]) =>
       [
@@ -47,6 +50,7 @@ const RULES: Rule[] = [
     id: "liner",
     label: "눈꼬리 라인",
     ranges: [[0, 4], [-2, 2]],
+    basis: ["eye-gap", "eye-tilt"],
     apply: (face, [length, lift]) => nudge(face, [33, 263], 5, length, lift),
     describe: ([length, lift]) =>
       [
@@ -61,6 +65,7 @@ const RULES: Rule[] = [
     id: "lip",
     label: "립 라인",
     ranges: [[-1.2, 1.2], [0, 1.5]],
+    basis: ["lip-fullness", "mouth-corner"],
     apply: (face, [full, corner]) =>
       nudge(nudge(nudge(face, [0], 7, 0, full), [17], 7, 0, -full), [61, 291], 5, 0, corner),
     describe: ([full, corner]) =>
@@ -76,6 +81,7 @@ const RULES: Rule[] = [
     id: "shading",
     label: "음영(셰이딩)",
     ranges: [[0, 2], [0, 5], [0, 3]],
+    basis: ["nose-width", "face-length", "face-length"],
     apply: (face, [nose, forehead, chin]) =>
       nudge(nudge(nudge(face, [129, 358], 6, -nose, 0), [10], 26, 0, -forehead), [152], 25, 0, chin),
     describe: ([nose, forehead, chin]) =>
@@ -91,6 +97,7 @@ const RULES: Rule[] = [
     id: "massage",
     label: "마사지 8주",
     ranges: [[0, 1]],
+    basis: ["jaw-width"],
     apply: (face, [amount]) => {
       const after = applyMassage(face);
       return face.map((p, i) => ({ ...p, x: p.x + (after[i].x - p.x) * amount }));
@@ -104,16 +111,19 @@ const RULES: Rule[] = [
 const RULE = Object.fromEntries(RULES.map((rule) => [rule.id, rule])) as Record<FaceEffortId, Rule>;
 
 /** 화장과 마사지로 할 수 있는 범위 안에서 추구미에 가장 가까워지는 정도를 찾는다. */
-export function planEfforts({ mine, target }: FaceComparison): FaceEffort[] {
-  const start = averageSimilarity(mine, target);
+export function planEfforts(comparison: FaceComparison): FaceEffort[] {
+  const { mine, target } = comparison;
+  const ids = reliableIds(comparison);
+  const start = averageSimilarity(mine, target, ids);
   return RULES.map((rule) => {
     const values = rule.ranges.map(() => 0);
     let best = start;
     rule.ranges.forEach(([min, max], k) => {
+      if (!ids.includes(rule.basis[k])) return;
       for (let step = 0; step <= STEPS; step++) {
         const trial = [...values];
         trial[k] = Math.round((min + ((max - min) * step) / STEPS) * 10) / 10;
-        const score = averageSimilarity(rule.apply(mine, trial), target);
+        const score = averageSimilarity(rule.apply(mine, trial), target, ids);
         if (score > best + 0.05) {
           best = score;
           values[k] = trial[k];
@@ -134,7 +144,8 @@ export function planEfforts({ mine, target }: FaceComparison): FaceEffort[] {
 }
 
 /** 고른 노력을 모두 더한 얼굴과 닮은 정도 */
-export function applyEfforts({ mine, target }: FaceComparison, efforts: FaceEffort[]) {
+export function applyEfforts(comparison: FaceComparison, efforts: FaceEffort[]) {
+  const { mine, target } = comparison;
   const face = efforts.reduce((current, { id, values }) => RULE[id].apply(current, values), mine);
-  return { face, similarity: Math.round(averageSimilarity(face, target)) };
+  return { face, similarity: Math.round(averageSimilarity(face, target, reliableIds(comparison))) };
 }

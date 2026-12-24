@@ -1,5 +1,5 @@
 import { CANONICAL_VERTICES, MESH_VERTEX_COUNT, MIRROR_INDEX } from "./face-mesh";
-import { measureFace, pixelsPerMm } from "./face-geometry";
+import { measureFace, pixelsPerMm, straightenSelfie } from "./face-geometry";
 import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup, FrontalFace, Point3 } from "@/types/beauty";
 
 type Vector = [number, number, number];
@@ -107,8 +107,11 @@ interface Feature {
   /** [내가 더 클 때, 내가 더 작을 때] */
   words: [string, string];
   massage: string;
-  makeup: string;
+  /** 방향에 따라 다르면 [내가 더 클 때, 내가 더 작을 때] */
+  makeup: string | [string, string];
   procedureIds: string[];
+  /** 이 방향으로 다를 때만 시술을 보여 준다. 없으면 양쪽 모두 */
+  procedureWhen?: "more" | "less";
 }
 
 const BONE = "뼈 비율이라 마사지로 바뀌지 않아요.";
@@ -117,7 +120,7 @@ const FEATURES: Feature[] = [
   { id: "face-length", group: "골격", label: "얼굴 길이 ÷ 폭", unit: "%", half: 12, words: ["얼굴이 더 길어요", "얼굴이 더 짧고 넓어요"],
     measure: (f) => (gap(f, 10, 152) / gap(f, 234, 454)) * 100, massage: BONE, makeup: "헤어라인과 턱 끝 또는 옆 광대에 음영을 넣어 길이를 조절해 보세요.", procedureIds: [] },
   { id: "jaw-width", group: "골격", label: "턱 폭 ÷ 얼굴 폭", unit: "%", half: 8, words: ["턱이 더 넓어요", "턱이 더 갸름해요"],
-    measure: (f) => (gap(f, 172, 397) / gap(f, 234, 454)) * 100, massage: `부기가 빠지면 폭이 최대 ${MASSAGE_MAX_WIDTH_MM}mm 정도 줄 수 있어요. 뼈는 그대로예요.`, makeup: "귀밑에서 턱선까지 셰이딩을 넣으면 좁아 보여요.", procedureIds: ["masseter-botox", "ultrasound-lifting"] },
+    measure: (f) => (gap(f, 172, 397) / gap(f, 234, 454)) * 100, massage: `부기가 빠지면 폭이 최대 ${MASSAGE_MAX_WIDTH_MM}mm 정도 줄 수 있어요. 뼈는 그대로예요.`, makeup: ["귀밑에서 턱선까지 셰이딩을 넣으면 좁아 보여요.", "이미 더 갸름하니 턱선 셰이딩은 빼도 돼요."], procedureIds: ["masseter-botox", "ultrasound-lifting"], procedureWhen: "more" },
   { id: "chin-angle", group: "골격", label: "턱끝 각도", unit: "°", half: 16, words: ["턱끝이 더 둥글어요", "턱끝이 더 뾰족해요"],
     measure: (f) => { const a = toVector(f[152], f[150]); const b = toVector(f[152], f[379]); return deg(Math.acos((a[0] * b[0] + a[1] * b[1]) / (Math.hypot(a[0], a[1]) * Math.hypot(b[0], b[1])))); }, massage: "턱 밑 부기만 조금 정리돼요.", makeup: "턱끝 양옆에 음영을 넣거나 가운데만 밝혀 모양을 잡아 보세요.", procedureIds: ["ultrasound-lifting"] },
   { id: "lower-face", group: "골격", label: "하관 ÷ 중안부", unit: "%", half: 18, words: ["하관이 더 길어요", "하관이 더 짧아요"],
@@ -129,29 +132,50 @@ const FEATURES: Feature[] = [
   { id: "eye-tilt", group: "눈", label: "눈꼬리 각도", unit: "°", half: 5, words: ["눈꼬리가 더 올라가 있어요", "눈꼬리가 더 내려가 있어요"],
     measure: (f) => rise(f, 133, 33), massage: "눈꼬리 각도는 마사지로 바뀌지 않아요.", makeup: "아이라인 꼬리 방향으로 2~3° 정도 달라 보이게 할 수 있어요.", procedureIds: ["lateral-canthoplasty"] },
   { id: "eye-open", group: "눈", label: "눈 세로 ÷ 가로", unit: "%", half: 10, words: ["눈이 더 동그래요", "눈이 더 길어요"],
-    measure: (f) => (both(f, 159, 145) / both(f, 33, 133)) * 100, massage: "눈 부기가 빠지면 조금 더 또렷해 보여요.", makeup: "속눈썹과 가운데 음영으로 동그랗게, 꼬리 라인으로 길게 보일 수 있어요.", procedureIds: ["ptosis-correction"] },
+    measure: (f) => (both(f, 159, 145) / both(f, 33, 133)) * 100, massage: "눈 부기가 빠지면 조금 더 또렷해 보여요.", makeup: "속눈썹과 가운데 음영으로 동그랗게, 꼬리 라인으로 길게 보일 수 있어요.", procedureIds: ["ptosis-correction"], procedureWhen: "less" },
   { id: "eye-gap", group: "눈", label: "눈 사이 ÷ 눈 길이", unit: "%", half: 18, words: ["눈 사이가 더 넓어요", "눈 사이가 더 좁아요"],
     measure: (f) => (gap(f, 133, 362) / both(f, 33, 133)) * 100, massage: BONE, makeup: "눈머리나 눈꼬리 음영으로 간격을 조절해 보세요.", procedureIds: ["lateral-canthoplasty"] },
   { id: "nose-width", group: "코", label: "콧볼 폭 ÷ 얼굴 폭", unit: "%", half: 5, words: ["콧볼이 더 넓어요", "콧볼이 더 좁아요"],
-    measure: (f) => (gap(f, 129, 358) / gap(f, 234, 454)) * 100, massage: "코 모양은 마사지로 바뀌지 않아요. 세게 누르지 마세요.", makeup: "콧볼 옆에 옅은 셰이딩을 넣으면 좁아 보여요.", procedureIds: ["alar-reduction"] },
+    measure: (f) => (gap(f, 129, 358) / gap(f, 234, 454)) * 100, massage: "코 모양은 마사지로 바뀌지 않아요. 세게 누르지 마세요.", makeup: "콧볼 옆에 옅은 셰이딩을 넣으면 좁아 보여요.", procedureIds: ["alar-reduction"], procedureWhen: "more" },
   { id: "nose-length", group: "코", label: "코 길이 ÷ 얼굴 길이", unit: "%", half: 6, words: ["코가 더 길어요", "코가 더 짧아요"],
     measure: (f) => (gap(f, 168, 2) / gap(f, 10, 152)) * 100, massage: BONE, makeup: "하이라이터를 짧게 끊거나 길게 이어 길이를 조절해 보세요.", procedureIds: [] },
   { id: "mouth-corner", group: "입", label: "입꼬리 각도", unit: "°", half: 6, words: ["입꼬리가 더 올라가 있어요", "입꼬리가 더 내려가 있어요"],
-    measure: (f) => { const center = (f[13].y + f[14].y) / 2; const one = (i: number) => deg(Math.atan2(center - f[i].y, Math.abs(f[i].x - f[13].x))); return (one(61) + one(291)) / 2; }, massage: "입 주변 긴장이 풀리면 편안해 보여요. 각도 변화는 작고 일시적이에요.", makeup: "입꼬리에 컨실러를 바르고 립 라인을 살짝 올려 그려 보세요.", procedureIds: ["mouth-corner-botox"] },
+    measure: (f) => { const center = (f[13].y + f[14].y) / 2; const one = (i: number) => deg(Math.atan2(center - f[i].y, Math.abs(f[i].x - f[13].x))); return (one(61) + one(291)) / 2; }, massage: "입 주변 긴장이 풀리면 편안해 보여요. 각도 변화는 작고 일시적이에요.", makeup: "입꼬리에 컨실러를 바르고 립 라인을 살짝 올려 그려 보세요.", procedureIds: ["mouth-corner-botox"], procedureWhen: "less" },
   { id: "lip-fullness", group: "입", label: "입술 두께 ÷ 입 폭", unit: "%", half: 14, words: ["입술이 더 도톰해요", "입술이 더 얇아요"],
-    measure: (f) => (gap(f, 0, 17) / gap(f, 61, 291)) * 100, massage: "마사지로 두께는 바뀌지 않아요.", makeup: "오버립과 가운데 글로스로 도톰하게 보일 수 있어요.", procedureIds: ["lip-filler"] },
+    measure: (f) => (gap(f, 0, 17) / gap(f, 61, 291)) * 100, massage: "마사지로 두께는 바뀌지 않아요.", makeup: ["도톰한 건 장점이에요. 맞추고 싶으면 가장자리를 누르고 안쪽만 발라요.", "오버립과 가운데 글로스로 도톰하게 보일 수 있어요."], procedureIds: ["lip-filler"], procedureWhen: "less" },
 ];
+
+export const measureFeatures = (face: FrontalFace): Record<string, number> =>
+  Object.fromEntries(FEATURES.map((feature) => [feature.id, feature.measure(face)]));
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
+/** 작을수록 엄격하다. 1이면 half만큼 차이 날 때 50점, 0.6이면 그 60%만 차이 나도 50점이다. */
+const STRICTNESS = 0.6;
+
 const closeness = (feature: Feature, a: number, b: number) =>
-  100 * Math.pow(0.5, Math.abs(a - b) / feature.half);
+  100 * Math.pow(0.5, Math.abs(a - b) / (feature.half * STRICTNESS));
 
-export const averageSimilarity = (face: FrontalFace, target: FrontalFace) =>
-  FEATURES.reduce((sum, f) => sum + closeness(f, f.measure(face), f.measure(target)), 0) / FEATURES.length;
+/** ids에 있는 항목만 평균 낸다. */
+export function averageSimilarity(face: FrontalFace, target: FrontalFace, ids: string[]) {
+  const used = FEATURES.filter((f) => ids.includes(f.id));
+  return used.reduce((sum, f) => sum + closeness(f, f.measure(face), f.measure(target)), 0) / Math.max(1, used.length);
+}
 
-export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[]): FaceComparison {
-  const mine = frontalize(mineLandmarks);
+export const reliableIds = ({ features }: Pick<FaceComparison, "features">) =>
+  features.filter((feature) => feature.reliable).map((feature) => feature.id);
+
+export function compareFaces(
+  mineLandmarks: Point3[],
+  targetLandmarks: Point3[],
+  /** 내 사진의 크기. 있으면 가까이서 찍은 왜곡을 편다 */
+  size?: { width: number; height: number },
+): FaceComparison {
+  const straight = size
+    ? straightenSelfie(mineLandmarks, size.width, size.height)
+    : { landmarks: mineLandmarks, measuredWidthMm: 0, corrected: false };
+  const asTaken = frontalize(mineLandmarks);
+  const mine = frontalize(straight.landmarks);
   const targetYawDeg = measureFace(targetLandmarks).yawDeg;
   const targetMirrored = Math.abs(targetYawDeg) > MAX_YAW_DEG;
   const rawTarget = (targetMirrored ? mirrorVisibleSide : frontalize)(targetLandmarks);
@@ -170,18 +194,21 @@ export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[])
       mine: round(a),
       target: round(b),
       similarity,
+      reliable: Math.abs(feature.measure(asTaken) - a) <= feature.half,
       difference: similarity >= 85 ? "거의 같아요" : feature.words[a > b ? 0 : 1],
       massage: feature.massage,
-      makeup: feature.makeup,
-      procedureIds: feature.procedureIds,
+      makeup: typeof feature.makeup === "string" ? feature.makeup : feature.makeup[a > b ? 0 : 1],
+      procedureIds:
+        feature.procedureWhen && feature.procedureWhen !== (a > b ? "more" : "less") ? [] : feature.procedureIds,
     };
   });
   return {
-    similarity: Math.round(averageSimilarity(mine, target)),
+    similarity: Math.round(averageSimilarity(mine, target, reliableIds({ features }))),
     features,
     mine,
     target,
     targetYawDeg,
     targetMirrored,
+    selfieWidthMm: straight.corrected ? straight.measuredWidthMm : null,
   };
 }

@@ -6,6 +6,9 @@ import { measureFace } from "@/lib/face-geometry";
 import { CANONICAL_VERTICES, MIRROR_INDEX } from "@/lib/face-mesh";
 import { skinRegions, volumeRegions } from "@/lib/face-regions";
 import { applyMassage, compareFaces, frontalize, mirrorVisibleSide, MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
+import { hollowDepths } from "@/lib/face-line";
+import { diagnoseStyle } from "@/lib/style-fit";
+import { straightenSelfie } from "@/lib/face-geometry";
 import { applyEfforts, planEfforts } from "@/lib/face-efforts";
 import { METRIC_CARE, PROCEDURES } from "@/lib/care-catalog";
 import { findPores, summarizePores } from "@/lib/pore-analysis";
@@ -259,5 +262,57 @@ describe("노력으로 가까워지기", () => {
     const { similarity } = applyEfforts(comparison, efforts);
     expect(similarity).toBeGreaterThanOrEqual(comparison.similarity);
     expect(similarity).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("엄격한 진단", () => {
+  it("땅콩처럼 들어간 옆선만 꺼짐으로 잡는다", () => {
+    const line = (dent: number) =>
+      Array.from({ length: 101 }, (_, y) => ({ y, out: 50 - ((y - 50) / 12) ** 2 - dent * Math.exp(-(((y - 35) / 8) ** 2)) }));
+    expect(Math.max(...hollowDepths(line(0)))).toBeLessThan(0.01);
+    expect(Math.max(...hollowDepths(line(6)))).toBeGreaterThan(3);
+  });
+
+  it("가까이서 찍은 셀카는 얼굴 폭이 평균을 넘지 않게 펴고, 멀리서 찍은 사진은 건드리지 않는다", () => {
+    // 표준 얼굴을 렌즈 앞 d(mm)에 두고 찍은 사진
+    const shoot = (d: number) => {
+      const mm = 140 / (CANONICAL_VERTICES[454].x - CANONICAL_VERTICES[234].x);
+      const eyeZ = CANONICAL_VERTICES[33].z;
+      const focal = 0.6 * Math.hypot(1500, 2000);
+      const at = (x: number, y: number, z: number) => ({
+        x: 750 + (x * mm * focal) / (d + (z - eyeZ) * mm),
+        y: 1000 + (y * mm * focal) / (d + (z - eyeZ) * mm),
+        z: ((z - eyeZ) * mm * focal) / d,
+      });
+      const points = CANONICAL_VERTICES.map((p) => at(p.x, p.y, p.z));
+      const iris = (cx: number) => [0, 5.85, 0, -5.85, 0].map((dx) => at(cx + dx / mm, CANONICAL_VERTICES[33].y, eyeZ));
+      return [...points, ...iris(-3), ...iris(3)];
+    };
+    const near = straightenSelfie(shoot(150), 1500, 2000);
+    expect(near.corrected).toBe(true);
+    expect(near.measuredWidthMm).toBeLessThan(125);
+    expect(straightenSelfie(shoot(1500), 1500, 2000).corrected).toBe(false);
+    const truth = compareFaces(CANONICAL_VERTICES, CANONICAL_VERTICES).features.find((f) => f.id === "nose-width")!.mine;
+    const [raw, fixed] = [compareFaces(shoot(150), CANONICAL_VERTICES), compareFaces(shoot(150), CANONICAL_VERTICES, { width: 1500, height: 2000 })].map(
+      (c) => Math.abs(c.features.find((f) => f.id === "nose-width")!.mine - truth),
+    );
+    expect(fixed).toBeLessThan(raw / 2);
+  });
+
+  it("차이의 방향과 반대인 시술은 권하지 않는다", () => {
+    const lips = (dy: number) =>
+      CANONICAL_VERTICES.map((p, i) => (i === 17 ? { ...p, y: p.y + dy } : p));
+    const ids = (a: Point3[], b: Point3[]) => compareFaces(a, b).features.find((f) => f.id === "lip-fullness")!.procedureIds;
+    expect(ids(lips(1), lips(0))).toEqual([]);
+    expect(ids(lips(0), lips(1))).toEqual(["lip-filler"]);
+  });
+
+  it("무드는 점수가 높은 순이고 범위를 지킨다", () => {
+    const { moods } = diagnoseStyle(compareFaces(CANONICAL_VERTICES, CANONICAL_VERTICES));
+    expect(moods).toHaveLength(5);
+    moods.forEach((mood, i) => {
+      expect(mood.score).toBeGreaterThanOrEqual(0);
+      expect(mood.score).toBeLessThanOrEqual(i ? moods[i - 1].score : 100);
+    });
   });
 });

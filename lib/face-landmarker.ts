@@ -61,13 +61,19 @@ const crop = (image: HTMLCanvasElement, x: number, y: number, side: number) => {
   return canvas;
 };
 
+export interface FoundFace {
+  /** 좌표의 기준이 되는 사진(잘라 낸 조각일 수 있다) */
+  image: HTMLCanvasElement;
+  landmarks: Point3[];
+}
+
 /**
  * 전신 사진이나 캡처 화면처럼 얼굴이 작은 사진에서도 얼굴을 찾는다.
  * 모델은 사진을 작게 줄여서 보기 때문에, 못 찾으면 겹치는 조각으로 나눠 가장 큰 얼굴을 고른다.
  */
-export async function detectSmallFace(image: HTMLCanvasElement): Promise<Point3[] | null> {
+export async function detectSmallFace(image: HTMLCanvasElement): Promise<FoundFace | null> {
   const whole = await detectInImage(image);
-  if (whole) return whole;
+  if (whole) return { image, landmarks: whole };
   const short = Math.min(image.width, image.height);
   for (const part of [1, 2, 3]) {
     const side = Math.floor(short / part);
@@ -88,7 +94,11 @@ export async function detectSmallFace(image: HTMLCanvasElement): Promise<Point3[
       if (y >= image.height - side) break;
     }
     // 조각 경계에서 잘린 얼굴일 수 있으니 얼굴을 가운데 두고 다시 잰다.
-    if (best) return detectInImage(crop(image, best.x - best.width, best.y - best.width, Math.round(best.width * 2)));
+    if (best) {
+      const close = crop(image, best.x - best.width, best.y - best.width, Math.round(best.width * 2));
+      const landmarks = await detectInImage(close);
+      return landmarks && { image: close, landmarks };
+    }
   }
   return null;
 }

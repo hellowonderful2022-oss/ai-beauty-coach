@@ -136,7 +136,7 @@ export function EffortView({ comparison, frame }: Props) {
       </ul>
       {useless.length > 0 && (
         <p className="mt-3 text-sm leading-relaxed text-mute">
-          {useless.map((item) => item.label).join(", ")}: 이 추구미와는 이미 비슷하거나 반대 방향이라 더 가까워지지 않아요.
+          {useless.map((item) => item.label).join(", ")}: 이미 비슷하거나, 반대 방향이거나, 이 사진으로는 판정할 수 없어 점수에 넣지 않았어요.
         </p>
       )}
       <p className="mt-3 text-xs leading-relaxed text-mute">

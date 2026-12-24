@@ -174,6 +174,8 @@ export interface FaceFeatureComparison {
   target: number;
   /** 0~100. 100이면 같다 */
   similarity: number;
+  /** 렌즈 왜곡에 따라 값이 크게 흔들리면 false. 채점에서 뺀다 */
+  reliable: boolean;
   /** 차이를 말로 풀어 쓴 문장 */
   difference: string;
   /** 방법별로 바꿀 수 있는 정도 */
@@ -185,6 +187,43 @@ export interface FaceFeatureComparison {
 
 /** 정면으로 돌려 놓은 얼굴. 단위 mm, 원점은 미간. */
 export type FrontalFace = Point3[];
+
+/** 사진에서 뽑은 화장 색 */
+export interface LookColors {
+  skin: string;
+  lip: string;
+  cheek: string;
+  /** 피부와 눈썹의 밝기 차이 */
+  contrast: number;
+}
+
+export type StyleFitGrade = "A" | "B" | "C" | "D";
+
+export interface StyleFit {
+  /** 점수가 높은 순 */
+  moods: {
+    id: string;
+    name: string;
+    why: string;
+    score: number;
+    grade: StyleFitGrade;
+    strengths: string[];
+    gaps: string[];
+    makeup: MakeupStyle;
+  }[];
+  /** 추구미 얼굴이 속한 무드 */
+  targetMoodId: string;
+}
+
+export type FaceLineGrade = "꺼짐 없음" | "살짝 꺼짐" | "뚜렷한 꺼짐";
+
+/** 얼굴 옆선이 안으로 들어간 정도 */
+export interface FaceLine {
+  temple: { depthMm: number; grade: FaceLineGrade };
+  cheek: { depthMm: number; grade: FaceLineGrade };
+  /** 너무 가까이서 찍어 옆선을 믿기 어려운 사진 */
+  tooClose: boolean;
+}
 
 export type FaceEffortId = "brow" | "liner" | "lip" | "shading" | "massage";
 
@@ -212,6 +251,8 @@ export interface FaceComparison {
   targetYawDeg: number;
   /** 고개가 돌아가 있어 잘 보이는 쪽을 반대쪽에 비춰 만든 대칭 얼굴이면 true */
   targetMirrored: boolean;
+  /** 가까이서 찍어 왜곡을 편 경우, 펴기 전 얼굴 폭(mm). 아니면 null */
+  selfieWidthMm: number | null;
 }
 
 /* ── 관리 방법과 비용 ─────────────────────────────────────── */
@@ -256,8 +297,8 @@ export interface MakeupStyle {
   mood: string;
   description: string;
   tags: string[];
-  lip: { color: string; opacity: number };
-  blush: { color: string; opacity: number; placement: "apple" | "high" | "sunkissed" };
+  lip: { color: string; opacity: number; blend?: "multiply" | "color" };
+  blush: { color: string; opacity: number; placement: "apple" | "high" | "sunkissed" | "undereye" };
   shadow: { color: string; opacity: number };
   liner: { color: string; opacity: number; wing: number };
 }

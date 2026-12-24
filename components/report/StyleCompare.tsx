@@ -3,8 +3,10 @@
 import { useRef } from "react";
 import { formatPrice, PROCEDURES } from "@/lib/care-catalog";
 import { useReferenceFace, type ReferenceStatus } from "@/lib/use-reference-face";
-import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup, FaceFrame } from "@/types/beauty";
+import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup, FaceFrame, LookColors } from "@/types/beauty";
 import { EffortView } from "./EffortView";
+import { FaceLineCard } from "./FaceLineCard";
+import { StyleFitCard } from "./StyleFitCard";
 import { PriceNote } from "./Offers";
 
 const GROUPS: FaceFeatureGroup[] = ["골격", "눈썹", "눈", "코", "입"];
@@ -16,7 +18,7 @@ const PROBLEMS: Partial<Record<ReferenceStatus, string>> = {
 
 export function StyleCompare({ reference, frame }: { reference: ReturnType<typeof useReferenceFace>; frame: FaceFrame }) {
   const input = useRef<HTMLInputElement>(null);
-  const { status, comparison, isExample } = reference;
+  const { status, comparison, colors, isExample } = reference;
 
   return (
     <div>
@@ -64,17 +66,23 @@ export function StyleCompare({ reference, frame }: { reference: ReturnType<typeo
           지금은 3D 기본 얼굴과 비교한 예시예요. 미의 기준이 아니니 추구미 사진을 올려 주세요.
         </p>
       )}
-      {comparison && <Comparison key={reference.version} comparison={comparison} frame={frame} />}
+      {comparison && <Comparison key={reference.version} comparison={comparison} colors={colors} frame={frame} />}
+      <FaceLineCard frame={frame} />
     </div>
   );
 }
 
-function Comparison({ comparison, frame }: { comparison: FaceComparison; frame: FaceFrame }) {
+function Comparison({ comparison, colors, frame }: { comparison: FaceComparison; colors: LookColors | null; frame: FaceFrame }) {
   return (
     <div>
+      <StyleFitCard comparison={comparison} colors={colors} frame={frame} />
       <EffortView comparison={comparison} frame={frame} />
       <h3 className="mt-9 text-lg font-bold">부위별 차이</h3>
-      <p className="mt-1 text-sm text-mute">가까이서 찍은 사진은 코가 크고 얼굴이 길게 재져요.</p>
+      {comparison.selfieWidthMm && (
+        <p className="mt-1 text-sm leading-relaxed text-mute">
+          가까이서 찍어 얼굴 폭이 {comparison.selfieWidthMm}mm로 좁게 나온 사진이라 왜곡을 펴서 비교했어요. 펴는 정도에 따라 크게 달라지는 항목은 채점하지 않아요.
+        </p>
+      )}
       {GROUPS.map((group) => (
         <section key={group} className="mt-7">
           <h4 className="text-[17px] font-bold">{group}</h4>
@@ -95,8 +103,8 @@ function Comparison({ comparison, frame }: { comparison: FaceComparison; frame: 
 }
 
 function Feature({ feature }: { feature: FaceFeatureComparison }) {
-  const { label, unit, mine, target, similarity, difference, massage, makeup, procedureIds } = feature;
-  const same = similarity >= 85;
+  const { label, unit, mine, target, similarity, reliable, difference, massage, makeup, procedureIds } = feature;
+  const same = !reliable || similarity >= 85;
   return (
     <li className="py-4">
       <p className="flex items-baseline justify-between gap-3">
@@ -106,7 +114,7 @@ function Feature({ feature }: { feature: FaceFeatureComparison }) {
           {unit} <span className="text-mute">추구미 {target}{unit}</span>
         </span>
       </p>
-      <p className={`mt-0.5 text-sm ${same ? "text-cyan" : "text-heat"}`}>{difference}</p>
+      <p className={`mt-0.5 text-sm ${!reliable ? "text-mute" : same ? "text-cyan" : "text-heat"}`}>{reliable ? difference : "판정 보류. 1.5m 떨어져 찍은 사진이 필요해요"}</p>
       {!same && (
         <dl className="mt-2 grid grid-cols-[3.5rem_1fr] gap-y-1.5 text-sm leading-relaxed">
           <dt className="text-mute">마사지</dt>

@@ -18,6 +18,7 @@ export const BROWS = [
 const BLUSH = {
   apple: { points: [[205], [425]], rx: 0.15, ry: 0.11 },
   high: { points: [[50, 117], [280, 346]], rx: 0.17, ry: 0.09 },
+  undereye: { points: [[50, 101], [280, 330]], rx: 0.23, ry: 0.15 },
   sunkissed: { points: [[101, 36], [330, 266], [5, 195]], rx: 0.17, ry: 0.08 },
 } as const;
 
@@ -100,6 +101,7 @@ function applyStyle(ctx: Ctx, points: Point3[], style: MakeupStyle, intensity: n
     ctx.restore();
   }
 
+  if (style.lip.blend) ctx.globalCompositeOperation = style.lip.blend;
   softFill(
     ctx,
     rgba(style.lip.color, style.lip.opacity * intensity),

@@ -22,6 +22,7 @@ const PROCEDURE_LIST: CareProcedure[] = [
   { id: "lip-filler", name: "입술 필러", effect: "입술 볼륨과 세로 주름을 채워요", downtime: "붓기·멍 3~7일", caution: "드물게 혈관이 막힐 수 있어 숙련된 의사에게 받아야 해요", price: price(15, 35, "1cc"), sponsor: null },
   { id: "masseter-botox", name: "사각턱 보톡스", effect: "씹는 근육이 커서 넓은 턱을 갸름하게 해요", downtime: "거의 없음", caution: "뼈가 넓은 턱에는 효과가 적고, 볼이 꺼져 보일 수 있어요", price: price(5, 15), sponsor: null },
   { id: "ultrasound-lifting", name: "초음파 리프팅(울쎄라)", effect: "처진 턱선과 볼을 당겨요", downtime: "붓기·통증 1~7일", caution: "볼살이 적으면 더 꺼져 보일 수 있어요", price: price(80, 200, "300샷"), sponsor: null },
+  { id: "temple-filler", name: "관자·옆볼 필러", effect: "꺼진 곳을 채워 옆선을 매끈하게 해요. 보통 양쪽에 1~4cc가 들어요", downtime: "붓기·멍 3~7일", caution: "드물지만 혈관이 막히면 실명까지 갈 수 있어요. 응급 대처가 되는 숙련된 의사에게만 받으세요", price: price(5, 37, "1cc"), sponsor: null },
   { id: "lateral-canthoplasty", name: "뒤트임", effect: "눈꼬리 길이와 각도를 바꿔요", downtime: "붓기 1~2주", caution: "수술이에요. 흰자가 드러나거나 다시 붙을 수 있어요", price: price(43, 165, "수술"), sponsor: null },
   { id: "ptosis-correction", name: "눈매교정", effect: "눈 뜨는 힘을 보강해 눈이 더 크게 떠져요", downtime: "붓기 2~4주", caution: "수술이에요. 눈이 덜 감기거나 좌우가 다를 수 있어요", price: price(50, 350, "수술"), sponsor: null },
   { id: "alar-reduction", name: "콧볼 축소", effect: "콧볼 폭을 줄여요", downtime: "붓기 1~2주", caution: "수술이에요. 흉터가 남고 되돌리기 어려워요", price: price(100, 120, "수술"), sponsor: null },
