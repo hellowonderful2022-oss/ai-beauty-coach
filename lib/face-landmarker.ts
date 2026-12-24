@@ -52,3 +52,43 @@ export async function prepareVideoDetector() {
   return (canvas: HTMLCanvasElement, now: number): Point3[] | null =>
     toPixels(landmarker.detectForVideo(canvas, now).faceLandmarks[0], canvas);
 }
+
+const crop = (image: HTMLCanvasElement, x: number, y: number, side: number) => {
+  const canvas = document.createElement("canvas");
+  canvas.width = side;
+  canvas.height = side;
+  canvas.getContext("2d")!.drawImage(image, x, y, side, side, 0, 0, side, side);
+  return canvas;
+};
+
+/**
+ * 전신 사진이나 캡처 화면처럼 얼굴이 작은 사진에서도 얼굴을 찾는다.
+ * 모델은 사진을 작게 줄여서 보기 때문에, 못 찾으면 겹치는 조각으로 나눠 가장 큰 얼굴을 고른다.
+ */
+export async function detectSmallFace(image: HTMLCanvasElement): Promise<Point3[] | null> {
+  const whole = await detectInImage(image);
+  if (whole) return whole;
+  const short = Math.min(image.width, image.height);
+  for (const part of [1, 2, 3]) {
+    const side = Math.floor(short / part);
+    let best: { x: number; y: number; width: number } | null = null;
+    for (let y = 0; ; y = Math.min(y + side / 2, image.height - side)) {
+      for (let x = 0; ; x = Math.min(x + side / 2, image.width - side)) {
+        const face = await detectInImage(crop(image, x, y, side));
+        if (face) {
+          const xs = face.map((p) => p.x);
+          const ys = face.map((p) => p.y);
+          const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+          if (!best || right - left > best.width) {
+            best = { x: x + (left + right) / 2, y: y + (top + bottom) / 2, width: right - left };
+          }
+        }
+        if (x >= image.width - side) break;
+      }
+      if (y >= image.height - side) break;
+    }
+    // 조각 경계에서 잘린 얼굴일 수 있으니 얼굴을 가운데 두고 다시 잰다.
+    if (best) return detectInImage(crop(image, best.x - best.width, best.y - best.width, Math.round(best.width * 2)));
+  }
+  return null;
+}

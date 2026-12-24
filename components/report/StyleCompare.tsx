@@ -17,7 +17,7 @@ const PROBLEMS: Partial<Record<ReferenceStatus, string>> = {
 
 export function StyleCompare({ reference }: { reference: ReturnType<typeof useReferenceFace> }) {
   const input = useRef<HTMLInputElement>(null);
-  const { status, comparison, isExample } = reference;
+  const { status, comparison, isExample, isTurned } = reference;
 
   return (
     <div>
@@ -55,6 +55,11 @@ export function StyleCompare({ reference }: { reference: ReturnType<typeof useRe
         )}
       </div>
       {PROBLEMS[status] && <p role="alert" className="mt-3 text-sm text-heat">{PROBLEMS[status]}</p>}
+      {isTurned && (
+        <p className="mt-3 text-sm text-heat">
+          추구미 얼굴이 옆으로 돌아가 있어 숫자가 부정확할 수 있어요. 정면 사진이면 더 정확해요.
+        </p>
+      )}
       {isExample && (
         <p className="mt-3 text-sm text-heat">
           지금은 3D 기본 얼굴과 비교한 예시예요. 미의 기준이 아니니 추구미 사진을 올려 주세요.
