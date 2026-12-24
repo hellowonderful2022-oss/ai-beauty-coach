@@ -17,7 +17,7 @@ const PROBLEMS: Partial<Record<ReferenceStatus, string>> = {
 
 export function StyleCompare({ reference }: { reference: ReturnType<typeof useReferenceFace> }) {
   const input = useRef<HTMLInputElement>(null);
-  const { status, comparison, isExample, isTurned } = reference;
+  const { status, comparison, isExample } = reference;
 
   return (
     <div>
@@ -55,9 +55,9 @@ export function StyleCompare({ reference }: { reference: ReturnType<typeof useRe
         )}
       </div>
       {PROBLEMS[status] && <p role="alert" className="mt-3 text-sm text-heat">{PROBLEMS[status]}</p>}
-      {isTurned && (
-        <p className="mt-3 text-sm text-heat">
-          추구미 얼굴이 옆으로 돌아가 있어 숫자가 부정확할 수 있어요. 정면 사진이면 더 정확해요.
+      {comparison?.targetMirrored && (
+        <p className="mt-3 text-sm leading-relaxed text-mute">
+          옆모습 사진이라 잘 보이는 쪽을 반대쪽에 비춰 대칭인 정면 3D 얼굴을 만들었어요. 가려진 쪽은 실제와 다를 수 있어요.
         </p>
       )}
       {isExample && (
@@ -73,10 +73,54 @@ export function StyleCompare({ reference }: { reference: ReturnType<typeof useRe
 function Comparison({ comparison }: { comparison: FaceComparison }) {
   const [progress, setProgress] = useState(100);
   const [showTarget, setShowTarget] = useState(true);
+  const [solid, setSolid] = useState<"mine" | "target">("mine");
+  const [yawDeg, setYawDeg] = useState(0);
+  const { targetYawDeg, targetMirrored } = comparison;
 
   return (
     <div className="mt-6">
-      <ContourCanvas comparison={comparison} progress={progress / 100} showTarget={showTarget} />
+      <div className="mb-3 flex gap-2">
+        {(["mine", "target"] as const).map((face) => (
+          <button
+            key={face}
+            type="button"
+            aria-pressed={solid === face}
+            onClick={() => setSolid(face)}
+            className={`btn-quiet h-11 flex-1 text-sm ${solid === face ? "border-cyan text-cyan" : ""}`}
+          >
+            {face === "mine" ? "내 얼굴" : "추구미 얼굴"}
+          </button>
+        ))}
+      </div>
+      <ContourCanvas
+        comparison={comparison}
+        progress={progress / 100}
+        showTarget={showTarget}
+        solid={solid}
+        yawDeg={yawDeg}
+      />
+      <label className="mt-3 flex items-center gap-3 text-sm">
+        <span className="shrink-0">돌려 보기</span>
+        <input
+          type="range"
+          min={-40}
+          max={40}
+          value={yawDeg}
+          onChange={(event) => setYawDeg(Number(event.target.value))}
+          aria-label="얼굴 돌려 보기"
+          className="h-8 w-full accent-cyan"
+        />
+      </label>
+      <div className="mt-1 flex gap-2">
+        <button type="button" onClick={() => setYawDeg(0)} className="btn-quiet h-11 px-4 text-sm">
+          정면
+        </button>
+        {targetMirrored && (
+          <button type="button" onClick={() => setYawDeg(targetYawDeg)} className="btn-quiet h-11 px-4 text-sm">
+            추구미 사진과 같은 각도
+          </button>
+        )}
+      </div>
       <label className="mt-3 flex items-center gap-3 text-sm">
         <span className="shrink-0">지금</span>
         <input
@@ -93,7 +137,7 @@ function Comparison({ comparison }: { comparison: FaceComparison }) {
       <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-heat">주황색이 줄어들 수 있는 폭이에요. 최대 {MASSAGE_MAX_WIDTH_MM}mm</p>
         <button type="button" aria-pressed={showTarget} onClick={() => setShowTarget(!showTarget)} className="btn-quiet h-11 px-3 text-sm">
-          {showTarget ? "추구미 선 숨기기" : "추구미 선 보기"}
+          {showTarget ? "점선 숨기기" : "점선 보기"}
         </button>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-mute">

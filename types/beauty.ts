@@ -194,6 +194,10 @@ export interface FaceComparison {
   afterMassage: FrontalFace;
   /** 내 얼굴 폭에 맞춰 크기를 조절한 추구미 얼굴 */
   target: FrontalFace;
+  /** 추구미 사진에서 고개가 돌아간 각도 */
+  targetYawDeg: number;
+  /** 고개가 돌아가 있어 잘 보이는 쪽을 반대쪽에 비춰 만든 대칭 얼굴이면 true */
+  targetMirrored: boolean;
 }
 
 /* ── 관리 방법과 비용 ─────────────────────────────────────── */

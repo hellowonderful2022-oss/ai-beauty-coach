@@ -3,9 +3,9 @@ import { POST } from "@/app/api/analyze/route";
 import * as provider from "@/lib/ai-provider";
 import { analysisResultSchema } from "@/lib/analysis-schema";
 import { measureFace } from "@/lib/face-geometry";
-import { CANONICAL_VERTICES } from "@/lib/face-mesh";
+import { CANONICAL_VERTICES, MIRROR_INDEX } from "@/lib/face-mesh";
 import { skinRegions, volumeRegions } from "@/lib/face-regions";
-import { applyMassage, compareFaces, frontalize, MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
+import { applyMassage, compareFaces, frontalize, mirrorVisibleSide, MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
 import { METRIC_CARE, PROCEDURES } from "@/lib/care-catalog";
 import { findPores, summarizePores } from "@/lib/pore-analysis";
 import { sampleFrame } from "@/lib/sample-face";
@@ -192,6 +192,29 @@ describe("추구미 비교", () => {
     const moved = face.map(({ x, y, z }) => ({ x: (x * c + z * s) * 1.7, y: y * 1.7, z: (-x * s + z * c) * 1.7 }));
     expect(compareFaces(face, face).similarity).toBe(100);
     expect(compareFaces(face, moved).similarity).toBeGreaterThanOrEqual(98);
+  });
+
+  it("옆으로 돌아간 얼굴에서 가려진 쪽이 틀려도 대칭인 정면을 되살린다", () => {
+    for (const yaw of [-0.4, 0.4]) {
+      const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+      const turned = CANONICAL_VERTICES.map(({ x, y, z }) => ({ x: x * c - z * s, y, z: x * s + z * c }));
+      const span = (i: number) => Math.abs(turned[i].x - turned[168].x);
+      const hidden = span(234) > span(454) ? 1 : -1;
+      const noisy = turned.map((p, i) => (CANONICAL_VERTICES[i].x * hidden > 3 ? { ...p, y: p.y + 0.3 } : p));
+      const front = mirrorVisibleSide(noisy);
+      front.forEach((p, i) => expect(p.x).toBeCloseTo(-front[MIRROR_INDEX[i]].x, 5));
+      expect(compareFaces(CANONICAL_VERTICES, turned).similarity).toBeGreaterThanOrEqual(98);
+      expect(compareFaces(CANONICAL_VERTICES, noisy).similarity).toBeGreaterThanOrEqual(90);
+    }
+  });
+
+  it("깊이가 얕게 추정된 옆모습에서도 눈 사이와 콧볼 폭을 지킨다", () => {
+    const [c, s] = [Math.cos(0.4), Math.sin(0.4)];
+    const flat = CANONICAL_VERTICES.map(({ x, y, z }) => ({ x: x * c - z * s, y, z: (x * s + z * c) * 0.8 }));
+    const { features } = compareFaces(CANONICAL_VERTICES, flat);
+    for (const id of ["eye-gap", "nose-width"]) {
+      expect(features.find((f) => f.id === id)!.similarity).toBeGreaterThanOrEqual(85);
+    }
   });
 
   it("마사지 예상은 연구 범위를 넘지 않고 눈·코·입을 바꾸지 않는다", () => {

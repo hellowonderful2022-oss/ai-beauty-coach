@@ -14,10 +14,21 @@ interface Props {
   /** 0이면 지금, 1이면 마사지 후 */
   progress: number;
   showTarget: boolean;
+  /** 입체로 그릴 얼굴. 다른 쪽은 점선으로 겹친다 */
+  solid: "mine" | "target";
+  /** 얼굴을 돌려 보는 각도 */
+  yawDeg: number;
 }
 
+const turn = (face: FrontalFace, yawDeg: number): FrontalFace => {
+  const c = Math.cos((yawDeg * Math.PI) / 180);
+  const s = Math.sin((yawDeg * Math.PI) / 180);
+  const depth = face.reduce((sum, p) => sum + p.z, 0) / face.length;
+  return face.map(({ x, y, z }) => ({ x: x * c - (z - depth) * s, y, z: x * s + (z - depth) * c }));
+};
+
 /** 사진을 변형하지 않고 3D 윤곽으로만 전후를 보여 준다. */
-export function ContourCanvas({ comparison, progress, showTarget }: Props) {
+export function ContourCanvas({ comparison, progress, showTarget, solid, yawDeg }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -41,13 +52,14 @@ export function ContourCanvas({ comparison, progress, showTarget }: Props) {
     }));
     ctx.fillStyle = CANVAS.background;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    const before = project(mine, view);
-    const current = project(now, view);
+    const place = (face: FrontalFace) => project(turn(face, yawDeg), view);
+    const before = place(mine);
+    const current = place(solid === "mine" ? now : target);
     drawSurface(ctx, current, "scanner", true);
     drawMesh(ctx, current, { opacity: 0.45 });
 
     // 줄어든 만큼을 주황색 띠로 표시한다.
-    if (progress > 0) {
+    if (solid === "mine" && progress > 0) {
       ctx.fillStyle = "rgba(255,154,61,0.75)";
       ctx.beginPath();
       for (const [a, b] of MESH_CONTOURS.oval) {
@@ -59,8 +71,8 @@ export function ContourCanvas({ comparison, progress, showTarget }: Props) {
       }
       ctx.fill();
     }
-    if (showTarget) drawOutline(ctx, project(target, view));
-  }, [comparison, progress, showTarget]);
+    if (showTarget) drawOutline(ctx, place(solid === "mine" ? target : now));
+  }, [comparison, progress, showTarget, solid, yawDeg]);
 
   return (
     <canvas

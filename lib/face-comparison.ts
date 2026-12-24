@@ -1,5 +1,5 @@
-import { MESH_VERTEX_COUNT, MIRROR_INDEX } from "./face-mesh";
-import { pixelsPerMm } from "./face-geometry";
+import { CANONICAL_VERTICES, MESH_VERTEX_COUNT, MIRROR_INDEX } from "./face-mesh";
+import { measureFace, pixelsPerMm } from "./face-geometry";
 import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup, FrontalFace, Point3 } from "@/types/beauty";
 
 type Vector = [number, number, number];
@@ -18,7 +18,13 @@ const unit = (v: Vector): Vector => {
 /** 고개 회전과 기울기를 없애 두 얼굴을 같은 정면 자세로 맞춘다. */
 export function frontalize(landmarks: Point3[]): FrontalFace {
   const scale = pixelsPerMm(landmarks);
-  const right = unit(toVector(landmarks[234], landmarks[454]));
+  // 좌우 짝을 잇는 방향을 모두 더하면 한두 점이 어긋나도 정면 방향이 흔들리지 않는다.
+  const across: Vector = [0, 0, 0];
+  MIRROR_INDEX.forEach((mirror, i) => {
+    const left = CANONICAL_VERTICES[i].x < CANONICAL_VERTICES[mirror].x;
+    if (left) toVector(landmarks[i], landmarks[mirror]).forEach((value, axis) => (across[axis] += value));
+  });
+  const right = unit(across);
   const down = toVector(landmarks[10], landmarks[152]);
   const lean = dot(down, right);
   const y = unit([down[0] - right[0] * lean, down[1] - right[1] * lean, down[2] - right[2] * lean]);
@@ -27,6 +33,33 @@ export function frontalize(landmarks: Point3[]): FrontalFace {
   return landmarks.slice(0, MESH_VERTEX_COUNT).map((p) => {
     const v = toVector(origin, p);
     return { x: dot(v, right) / scale, y: dot(v, y) / scale, z: dot(v, z) / scale };
+  });
+}
+
+/** 고개가 이보다 돌아가면 먼 쪽 절반은 가려져 모델이 추측한 값이 된다. */
+const MAX_YAW_DEG = 12;
+
+/** 사진에서 잘 보이는 쪽 절반을 반대쪽에 비춰 좌우 대칭인 정면 얼굴을 만든다. */
+export function mirrorVisibleSide(landmarks: Point3[]): FrontalFace {
+  const face = frontalize(landmarks);
+  const span = (ear: number) => Math.abs(landmarks[ear].x - landmarks[168].x);
+  const visible = span(234) > span(454) ? -1 : 1;
+  // 옆모습에서는 깊이가 실제보다 얕게 추정되어 튀어나온 곳일수록 중심선이 옆으로 밀린다.
+  // 좌우 짝의 가운데가 깊이에 따라 밀린 정도를 직선으로 구해 되돌린 뒤에 비춘다.
+  const centers = face.map((p, i) => {
+    const other = face[MIRROR_INDEX[i]];
+    return { x: (p.x + other.x) / 2, z: (p.z + other.z) / 2 };
+  });
+  const meanX = centers.reduce((sum, p) => sum + p.x, 0) / centers.length;
+  const meanZ = centers.reduce((sum, p) => sum + p.z, 0) / centers.length;
+  const spread = centers.reduce((sum, p) => sum + (p.z - meanZ) ** 2, 0) || 1;
+  const slope = centers.reduce((sum, p) => sum + (p.z - meanZ) * (p.x - meanX), 0) / spread;
+  return face.map((p, i) => {
+    const mirror = MIRROR_INDEX[i];
+    if (mirror === i) return { ...p, x: 0 };
+    const side = Math.sign(CANONICAL_VERTICES[i].x);
+    const source = side === visible ? p : face[mirror];
+    return { ...source, x: side * Math.abs(source.x - meanX - slope * (centers[i].z - meanZ)) };
   });
 }
 
@@ -113,7 +146,9 @@ const round = (value: number) => Math.round(value * 10) / 10;
 
 export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[]): FaceComparison {
   const mine = frontalize(mineLandmarks);
-  const rawTarget = frontalize(targetLandmarks);
+  const targetYawDeg = measureFace(targetLandmarks).yawDeg;
+  const targetMirrored = Math.abs(targetYawDeg) > MAX_YAW_DEG;
+  const rawTarget = (targetMirrored ? mirrorVisibleSide : frontalize)(targetLandmarks);
   const ratio = gap(mine, 234, 454) / gap(rawTarget, 234, 454);
   const target = rawTarget.map((p) => ({ x: p.x * ratio, y: p.y * ratio, z: p.z * ratio }));
 
@@ -141,5 +176,7 @@ export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[])
     mine,
     afterMassage: applyMassage(mine),
     target,
+    targetYawDeg,
+    targetMirrored,
   };
 }
