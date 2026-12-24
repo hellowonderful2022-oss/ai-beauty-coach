@@ -17,6 +17,8 @@ export function useReferenceFace(mine: Point3[] | null) {
   const [status, setStatus] = useState<ReferenceStatus>("idle");
   const [comparison, setComparison] = useState<FaceComparison | null>(null);
   const [isExample, setIsExample] = useState(false);
+  /** 비교할 때마다 늘어난다. 화면이 이전 선택을 버리는 데 쓴다 */
+  const [version, setVersion] = useState(0);
   const latest = useRef(0);
 
   const openPhoto = useCallback(
@@ -25,6 +27,7 @@ export function useReferenceFace(mine: Point3[] | null) {
       const finish = (next: ReferenceStatus, result: FaceComparison | null = null) => {
         if (latest.current !== id) return;
         setComparison(result);
+        setVersion((value) => value + 1);
         setIsExample(false);
         setStatus(next);
       };
@@ -54,8 +57,9 @@ export function useReferenceFace(mine: Point3[] | null) {
     latest.current++;
     setComparison(compareFaces(mine, CANONICAL_VERTICES));
     setIsExample(true);
+    setVersion((value) => value + 1);
     setStatus("ready");
   }, [mine]);
 
-  return { status, comparison, isExample, openPhoto, openStandard };
+  return { status, comparison, isExample, version, openPhoto, openStandard };
 }

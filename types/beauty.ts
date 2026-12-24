@@ -186,12 +186,26 @@ export interface FaceFeatureComparison {
 /** 정면으로 돌려 놓은 얼굴. 단위 mm, 원점은 미간. */
 export type FrontalFace = Point3[];
 
+export type FaceEffortId = "brow" | "liner" | "lip" | "shading" | "massage";
+
+/** 추구미에 가까워지려고 직접 할 수 있는 노력 */
+export interface FaceEffort {
+  id: FaceEffortId;
+  label: string;
+  how: string;
+  minutes: string;
+  /** 추구미에 가장 가까워지는 조절 값. 뜻은 lib/face-efforts.ts에 있다 */
+  values: number[];
+  /** 이 노력만 했을 때 닮은 정도가 오르는 폭(%p). 0이면 도움이 되지 않는다 */
+  gain: number;
+  /** 내 사진 위에 화장으로 그려 보일 수 있는지 */
+  onPhoto: boolean;
+}
+
 export interface FaceComparison {
   similarity: number;
   features: FaceFeatureComparison[];
   mine: FrontalFace;
-  /** 연구에서 보고된 범위 안에서 그린 마사지 후 예상 윤곽 */
-  afterMassage: FrontalFace;
   /** 내 얼굴 폭에 맞춰 크기를 조절한 추구미 얼굴 */
   target: FrontalFace;
   /** 추구미 사진에서 고개가 돌아간 각도 */

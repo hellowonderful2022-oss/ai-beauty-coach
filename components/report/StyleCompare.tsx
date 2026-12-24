@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { formatPrice, PROCEDURES } from "@/lib/care-catalog";
-import { MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
 import { useReferenceFace, type ReferenceStatus } from "@/lib/use-reference-face";
-import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup } from "@/types/beauty";
-import { ContourCanvas } from "./ContourCanvas";
+import type { FaceComparison, FaceFeatureComparison, FaceFeatureGroup, FaceFrame } from "@/types/beauty";
+import { EffortView } from "./EffortView";
 import { PriceNote } from "./Offers";
 
 const GROUPS: FaceFeatureGroup[] = ["골격", "눈썹", "눈", "코", "입"];
@@ -15,7 +14,7 @@ const PROBLEMS: Partial<Record<ReferenceStatus, string>> = {
   failed: "얼굴 인식 모델을 불러오지 못했어요. 다시 시도해 주세요.",
 };
 
-export function StyleCompare({ reference }: { reference: ReturnType<typeof useReferenceFace> }) {
+export function StyleCompare({ reference, frame }: { reference: ReturnType<typeof useReferenceFace>; frame: FaceFrame }) {
   const input = useRef<HTMLInputElement>(null);
   const { status, comparison, isExample } = reference;
 
@@ -65,85 +64,17 @@ export function StyleCompare({ reference }: { reference: ReturnType<typeof useRe
           지금은 3D 기본 얼굴과 비교한 예시예요. 미의 기준이 아니니 추구미 사진을 올려 주세요.
         </p>
       )}
-      {comparison && <Comparison comparison={comparison} />}
+      {comparison && <Comparison key={reference.version} comparison={comparison} frame={frame} />}
     </div>
   );
 }
 
-function Comparison({ comparison }: { comparison: FaceComparison }) {
-  const [progress, setProgress] = useState(100);
-  const [showTarget, setShowTarget] = useState(true);
-  const [solid, setSolid] = useState<"mine" | "target">("mine");
-  const [yawDeg, setYawDeg] = useState(0);
-  const { targetYawDeg, targetMirrored } = comparison;
-
+function Comparison({ comparison, frame }: { comparison: FaceComparison; frame: FaceFrame }) {
   return (
-    <div className="mt-6">
-      <div className="mb-3 flex gap-2">
-        {(["mine", "target"] as const).map((face) => (
-          <button
-            key={face}
-            type="button"
-            aria-pressed={solid === face}
-            onClick={() => setSolid(face)}
-            className={`btn-quiet h-11 flex-1 text-sm ${solid === face ? "border-cyan text-cyan" : ""}`}
-          >
-            {face === "mine" ? "내 얼굴" : "추구미 얼굴"}
-          </button>
-        ))}
-      </div>
-      <ContourCanvas
-        comparison={comparison}
-        progress={progress / 100}
-        showTarget={showTarget}
-        solid={solid}
-        yawDeg={yawDeg}
-      />
-      <label className="mt-3 flex items-center gap-3 text-sm">
-        <span className="shrink-0">돌려 보기</span>
-        <input
-          type="range"
-          min={-40}
-          max={40}
-          value={yawDeg}
-          onChange={(event) => setYawDeg(Number(event.target.value))}
-          aria-label="얼굴 돌려 보기"
-          className="h-8 w-full accent-cyan"
-        />
-      </label>
-      <div className="mt-1 flex gap-2">
-        <button type="button" onClick={() => setYawDeg(0)} className="btn-quiet h-11 px-4 text-sm">
-          정면
-        </button>
-        {targetMirrored && (
-          <button type="button" onClick={() => setYawDeg(targetYawDeg)} className="btn-quiet h-11 px-4 text-sm">
-            추구미 사진과 같은 각도
-          </button>
-        )}
-      </div>
-      <label className="mt-3 flex items-center gap-3 text-sm">
-        <span className="shrink-0">지금</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={progress}
-          onChange={(event) => setProgress(Number(event.target.value))}
-          aria-label="마사지 전후"
-          className="h-8 w-full accent-cyan"
-        />
-        <span className="shrink-0">마사지 8주 뒤</span>
-      </label>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-heat">주황색이 줄어들 수 있는 폭이에요. 최대 {MASSAGE_MAX_WIDTH_MM}mm</p>
-        <button type="button" aria-pressed={showTarget} onClick={() => setShowTarget(!showTarget)} className="btn-quiet h-11 px-3 text-sm">
-          {showTarget ? "점선 숨기기" : "점선 보기"}
-        </button>
-      </div>
-      <p className="mt-2 text-xs leading-relaxed text-mute">
-        34명이 8주 동안 페이셜 롤러를 쓴 연구에서 보고된 변화를 최대치로 그린 예시예요. 개인차가 크고, 멈추면 돌아올 수 있어요. 가까이서 찍은 사진은 코가 크고 얼굴이 좁게 재져요.
-      </p>
-
+    <div>
+      <EffortView comparison={comparison} frame={frame} />
+      <h3 className="mt-9 text-lg font-bold">부위별 차이</h3>
+      <p className="mt-1 text-sm text-mute">가까이서 찍은 사진은 코가 크고 얼굴이 길게 재져요.</p>
       {GROUPS.map((group) => (
         <section key={group} className="mt-7">
           <h4 className="text-[17px] font-bold">{group}</h4>

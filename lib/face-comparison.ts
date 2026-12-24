@@ -144,6 +144,12 @@ const FEATURES: Feature[] = [
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
+const closeness = (feature: Feature, a: number, b: number) =>
+  100 * Math.pow(0.5, Math.abs(a - b) / feature.half);
+
+export const averageSimilarity = (face: FrontalFace, target: FrontalFace) =>
+  FEATURES.reduce((sum, f) => sum + closeness(f, f.measure(face), f.measure(target)), 0) / FEATURES.length;
+
 export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[]): FaceComparison {
   const mine = frontalize(mineLandmarks);
   const targetYawDeg = measureFace(targetLandmarks).yawDeg;
@@ -155,7 +161,7 @@ export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[])
   const features = FEATURES.map((feature): FaceFeatureComparison => {
     const a = feature.measure(mine);
     const b = feature.measure(target);
-    const similarity = Math.round(100 * Math.pow(0.5, Math.abs(a - b) / feature.half));
+    const similarity = Math.round(closeness(feature, a, b));
     return {
       id: feature.id,
       group: feature.group,
@@ -171,10 +177,9 @@ export function compareFaces(mineLandmarks: Point3[], targetLandmarks: Point3[])
     };
   });
   return {
-    similarity: Math.round(features.reduce((sum, f) => sum + f.similarity, 0) / features.length),
+    similarity: Math.round(averageSimilarity(mine, target)),
     features,
     mine,
-    afterMassage: applyMassage(mine),
     target,
     targetYawDeg,
     targetMirrored,

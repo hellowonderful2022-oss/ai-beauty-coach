@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { useReferenceFace } from "@/lib/use-reference-face";
-import type { FacialAnalysisResult, SkinMetric } from "@/types/beauty";
+import type { FaceFrame, FacialAnalysisResult, SkinMetric } from "@/types/beauty";
 import { MakeupSwipe } from "../makeup/MakeupSwipe";
 import { HomecareCard, MassageCard, ProcedureCard } from "./cards";
 import { averageScore, SkinScores } from "./SkinScores";
@@ -25,6 +25,7 @@ const DRAG_THRESHOLD = 50;
 export interface SheetProps {
   result: FacialAnalysisResult;
   reference: ReturnType<typeof useReferenceFace>;
+  frame: FaceFrame;
   focus: SkinMetric | null;
   onFocus: (metric: SkinMetric | null) => void;
   onOpenReport: () => void;
@@ -39,7 +40,7 @@ function headline({ contourDiagnosis, skinScores }: FacialAnalysisResult) {
   return volumeLossAreas.length ? `${volumeLossAreas.join("·")} 볼륨 꺼짐, ${skin}` : skin;
 }
 
-export function DiagnosisSheet({ result, reference, focus, onFocus, onOpenReport, onPreviewMakeup }: SheetProps) {
+export function DiagnosisSheet({ result, reference, frame, focus, onFocus, onOpenReport, onPreviewMakeup }: SheetProps) {
   const [tab, setTab] = useState<Tab>("skin");
   const [full, setFull] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
@@ -142,7 +143,7 @@ export function DiagnosisSheet({ result, reference, focus, onFocus, onOpenReport
             <HomecareCard result={result} />
           </div>
         )}
-        {tab === "style" && <StyleCompare reference={reference} />}
+        {tab === "style" && <StyleCompare reference={reference} frame={frame} />}
         {tab === "massage" && <MassageCard result={result} />}
         {tab === "procedure" && <ProcedureCard result={result} onOpenReport={onOpenReport} />}
         {tab === "makeup" && <MakeupSwipe onPreview={onPreviewMakeup} />}

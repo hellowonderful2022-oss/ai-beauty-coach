@@ -4,14 +4,14 @@ import { drawSurface, project, type View } from "../scanner/draw-face";
 
 type Ctx = CanvasRenderingContext2D;
 
-const LIP_OUTER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146];
-const LIP_INNER = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95];
+export const LIP_OUTER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146];
+export const LIP_INNER = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95];
 /** 눈머리 → 눈꼬리 */
-const EYES = [
+export const EYES = [
   { lid: [133, 173, 157, 158, 159, 160, 161, 246, 33], crease: [190, 56, 28, 27, 29, 30, 247] },
   { lid: [362, 398, 384, 385, 386, 387, 388, 466, 263], crease: [414, 286, 258, 257, 259, 260, 467] },
 ];
-const BROWS = [
+export const BROWS = [
   [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
   [300, 293, 334, 296, 336, 285, 295, 282, 283, 276],
 ];
@@ -21,12 +21,12 @@ const BLUSH = {
   sunkissed: { points: [[101, 36], [330, 266], [5, 195]], rx: 0.17, ry: 0.08 },
 } as const;
 
-const rgba = (hex: string, alpha: number) => {
+export const rgba = (hex: string, alpha: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
 };
 
-function trace(ctx: Ctx, points: Point3[], indices: number[], dx = 0) {
+export function trace(ctx: Ctx, points: Point3[], indices: number[], dx = 0) {
   indices.forEach((index, i) => {
     const p = points[index];
     if (i) ctx.lineTo(p.x + dx, p.y);
@@ -35,7 +35,7 @@ function trace(ctx: Ctx, points: Point3[], indices: number[], dx = 0) {
 }
 
 /** ctx.filter를 지원하지 않는 Safari에서도 가장자리가 부드럽도록 그림자만 화면에 남긴다. */
-function softFill(ctx: Ctx, color: string, blur: number, path: (offset: number) => void, rule?: CanvasFillRule) {
+export function softFill(ctx: Ctx, color: string, blur: number, path: (offset: number) => void, rule?: CanvasFillRule) {
   const away = ctx.canvas.width * 3;
   ctx.save();
   ctx.shadowColor = color;
@@ -149,8 +149,8 @@ export interface MakeupBase {
   points: Point3[];
 }
 
-/** 얼굴 주변을 잘라 화장 전 바탕을 만든다. 스타일을 바꿀 때마다 재사용한다. */
-export function createMakeupBase(frame: FaceFrame, width: number, height: number): MakeupBase | null {
+/** 얼굴 주변을 잘라 화장 전 바탕을 만든다. closeUp이면 얼굴을 화면에 꽉 채운다. 스타일을 바꿀 때마다 재사용한다. */
+export function createMakeupBase(frame: FaceFrame, width: number, height: number, closeUp = false): MakeupBase | null {
   if (!frame.landmarks) return null;
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -162,7 +162,7 @@ export function createMakeupBase(frame: FaceFrame, width: number, height: number
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
-  let scale = Math.min((width * 0.56) / (maxX - minX), (height * 0.66) / (maxY - minY));
+  let scale = Math.min((width * (closeUp ? 0.76 : 0.56)) / (maxX - minX), (height * (closeUp ? 0.8 : 0.66)) / (maxY - minY));
   let x = width / 2 - cx * scale;
   let y = height * 0.53 - cy * scale;
 

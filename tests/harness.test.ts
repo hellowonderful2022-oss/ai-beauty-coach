@@ -6,6 +6,7 @@ import { measureFace } from "@/lib/face-geometry";
 import { CANONICAL_VERTICES, MIRROR_INDEX } from "@/lib/face-mesh";
 import { skinRegions, volumeRegions } from "@/lib/face-regions";
 import { applyMassage, compareFaces, frontalize, mirrorVisibleSide, MASSAGE_MAX_WIDTH_MM } from "@/lib/face-comparison";
+import { applyEfforts, planEfforts } from "@/lib/face-efforts";
 import { METRIC_CARE, PROCEDURES } from "@/lib/care-catalog";
 import { findPores, summarizePores } from "@/lib/pore-analysis";
 import { sampleFrame } from "@/lib/sample-face";
@@ -237,5 +238,26 @@ describe("관리 목록", () => {
     for (const { procedureIds } of compareFaces(CANONICAL_VERTICES, CANONICAL_VERTICES).features) {
       for (const id of procedureIds) expect(PROCEDURES[id]).toBeDefined();
     }
+  });
+});
+
+describe("노력으로 가까워지기", () => {
+  const face = sampleFrame(0, 0).landmarks!;
+
+  it("이미 같은 얼굴이면 할 일을 지어내지 않는다", () => {
+    expect(planEfforts(compareFaces(face, face)).every((effort) => effort.gain === 0)).toBe(true);
+  });
+
+  it("눈썹꼬리가 다르면 눈썹 정리로 가까워지고, 모두 더해도 100%를 넘지 않는다", () => {
+    const lift = (face[454].x - face[234].x) * 0.02;
+    const target = face.map((p, i) => ([70, 300].includes(i) ? { ...p, y: p.y - lift } : p));
+    const comparison = compareFaces(face, target);
+    const efforts = planEfforts(comparison);
+    const brow = efforts.find((effort) => effort.id === "brow")!;
+    expect(brow.gain).toBeGreaterThan(0);
+    expect(brow.values[0]).toBeGreaterThan(0);
+    const { similarity } = applyEfforts(comparison, efforts);
+    expect(similarity).toBeGreaterThanOrEqual(comparison.similarity);
+    expect(similarity).toBeLessThanOrEqual(100);
   });
 });

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFaceScan } from "@/lib/use-face-scan";
 import { useReferenceFace } from "@/lib/use-reference-face";
-import type { FacialAnalysisResult, Point3, SkinMetric } from "@/types/beauty";
+import type { FacialAnalysisResult, SkinMetric } from "@/types/beauty";
 import { MakeupPreview } from "./makeup/MakeupPreview";
 import { ConsultReport } from "./report/ConsultReport";
 import { DiagnosisSheet, SHEET_HALF, type SheetProps } from "./report/DiagnosisSheet";
@@ -21,9 +21,9 @@ export function BeautyApp() {
   return (
     <main className="relative mx-auto h-dvh max-w-[820px] overflow-hidden">
       <BlueFaceScanner scan={scan} covered={result ? SHEET_HALF : 0} focus={focus} />
-      {result && (
+      {result && capture && (
         <Report
-          mine={capture?.landmarks ?? null}
+          frame={capture}
           result={result}
           focus={focus}
           onFocus={(metric) => setFocused(metric && { metric, result })}
@@ -40,7 +40,7 @@ export function BeautyApp() {
 }
 
 /** 추구미 비교는 리포트와 함께 생겼다가 새로 스캔하면 사라진다. */
-function Report({ mine, ...props }: Omit<SheetProps, "reference"> & { mine: Point3[] | null }) {
-  const reference = useReferenceFace(mine);
+function Report(props: Omit<SheetProps, "reference">) {
+  const reference = useReferenceFace(props.frame.landmarks);
   return <DiagnosisSheet {...props} reference={reference} />;
 }

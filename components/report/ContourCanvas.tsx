@@ -8,14 +8,12 @@ import { CANVAS } from "../scanner/theme";
 
 const WIDTH = 900;
 const HEIGHT = 1000;
+const OUTLINES = [MESH_CONTOURS.oval, MESH_CONTOURS.brows, MESH_CONTOURS.eyes, MESH_CONTOURS.lips];
 
 interface Props {
   comparison: FaceComparison;
-  /** 0이면 지금, 1이면 마사지 후 */
-  progress: number;
-  showTarget: boolean;
-  /** 입체로 그릴 얼굴. 다른 쪽은 점선으로 겹친다 */
-  solid: "mine" | "target";
+  /** 노력을 더한 내 얼굴 */
+  face: FrontalFace;
   /** 얼굴을 돌려 보는 각도 */
   yawDeg: number;
 }
@@ -28,7 +26,7 @@ const turn = (face: FrontalFace, yawDeg: number): FrontalFace => {
 };
 
 /** 사진을 변형하지 않고 3D 윤곽으로만 전후를 보여 준다. */
-export function ContourCanvas({ comparison, progress, showTarget, solid, yawDeg }: Props) {
+export function ContourCanvas({ comparison, face, yawDeg }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -36,7 +34,7 @@ export function ContourCanvas({ comparison, progress, showTarget, solid, yawDeg 
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ctx = canvas.getContext("2d")!;
-    const { mine, afterMassage, target } = comparison;
+    const { mine, target } = comparison;
     const all = [...mine, ...target];
     const ys = all.map((p) => p.y);
     const xs = all.map((p) => Math.abs(p.x));
@@ -45,40 +43,35 @@ export function ContourCanvas({ comparison, progress, showTarget, solid, yawDeg 
     const scale = Math.min((WIDTH * 0.44) / Math.max(...xs), (HEIGHT * 0.9) / (bottom - top));
     const view = { scale, x: WIDTH / 2, y: HEIGHT / 2 - ((top + bottom) / 2) * scale };
 
-    const now = mine.map((p, i) => ({
-      x: p.x + (afterMassage[i].x - p.x) * progress,
-      y: p.y + (afterMassage[i].y - p.y) * progress,
-      z: p.z,
-    }));
     ctx.fillStyle = CANVAS.background;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    const place = (face: FrontalFace) => project(turn(face, yawDeg), view);
+    const place = (points: FrontalFace) => project(turn(points, yawDeg), view);
     const before = place(mine);
-    const current = place(solid === "mine" ? now : target);
+    const current = place(face);
     drawSurface(ctx, current, "scanner", true);
     drawMesh(ctx, current, { opacity: 0.45 });
 
-    // 줄어든 만큼을 주황색 띠로 표시한다.
-    if (solid === "mine" && progress > 0) {
-      ctx.fillStyle = "rgba(255,154,61,0.75)";
-      ctx.beginPath();
-      for (const [a, b] of MESH_CONTOURS.oval) {
+    // 달라진 만큼을 주황색 띠로 표시한다.
+    ctx.fillStyle = "rgba(255,154,61,0.75)";
+    ctx.beginPath();
+    for (const edges of OUTLINES) {
+      for (const [a, b] of edges) {
         ctx.moveTo(before[a].x, before[a].y);
         ctx.lineTo(before[b].x, before[b].y);
         ctx.lineTo(current[b].x, current[b].y);
         ctx.lineTo(current[a].x, current[a].y);
         ctx.closePath();
       }
-      ctx.fill();
     }
-    if (showTarget) drawOutline(ctx, place(solid === "mine" ? target : now));
-  }, [comparison, progress, showTarget, solid, yawDeg]);
+    ctx.fill();
+    drawOutline(ctx, place(target));
+  }, [comparison, face, yawDeg]);
 
   return (
     <canvas
       ref={ref}
       role="img"
-      aria-label="내 얼굴 윤곽과 마사지 후 예상, 추구미 윤곽 비교"
+      aria-label="노력을 더한 내 얼굴 윤곽과 추구미 윤곽 비교"
       className="aspect-[9/10] w-full rounded-xl border border-line"
     />
   );
@@ -90,7 +83,7 @@ function drawOutline(ctx: CanvasRenderingContext2D, points: FrontalFace) {
   ctx.lineWidth = 4;
   ctx.setLineDash([12, 9]);
   ctx.beginPath();
-  for (const edges of [MESH_CONTOURS.oval, MESH_CONTOURS.brows, MESH_CONTOURS.eyes, MESH_CONTOURS.lips]) {
+  for (const edges of OUTLINES) {
     for (const [a, b] of edges) {
       ctx.moveTo(points[a].x, points[a].y);
       ctx.lineTo(points[b].x, points[b].y);
